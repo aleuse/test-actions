@@ -8,7 +8,7 @@
 # Variables: INTEGRATOR_QUOTA (on/off) · QUOTA_WORKFLOW (defecto ci.yml) · FORCE_LABELERS (logins de L) · QUOTA / WINDOW_H opcionales.
 name: integrator-quota
 on:
-  pull_request_target:
+  pull_request: # SANDBOX: pull_request_target da startup_failure en este repo (ver SANDBOX-TANDA-2.md); se prueba la logica con pull_request
     types: [opened, reopened, synchronize, ready_for_review, labeled]
 permissions:
   contents: read
