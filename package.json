@@ -3,9 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "dependencies": {
-    "clsx": "2.0.0",
-    "tailwind-merge": "2.0.0",
-    "lucide-react": "0.300.0"
+    "clsx": "2.1.1",
+    "tailwind-merge": "3.7.3",
+    "lucide-react": "1.92.0"
   },
   "devDependencies": {
     "vitest": "1.0.0"
