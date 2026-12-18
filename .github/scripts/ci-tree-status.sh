@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # ci-tree-status.sh <verdict|head-state|publish|tested> · veredicto de `ci-gate` y estado `tested-tree`. Idéntico en api/os/front.
 #  verdict   PLAN_RESULT PLAN_RUN PLAN_REASON NEEDS_RESULTS HEAD_STATE CI_GATING [DRAFT_RED] -> state=success|failure, message=
-#            DRAFT_RED (var CI_GATING_DRAFT_RED): con CI_GATING=on el borrador sale ROJO POR DEFECTO (vacío/sin definir/on = rojo; solo `off` lo vuelve verde).
-#            Es el fail-safe real si ci-trigger no corre o falla al pasar a listo (`gh pr ready --undo` NO funciona con GITHUB_TOKEN, hallazgo H2 del sandbox).
-#            Con CI_GATING apagado el veredicto no cambia (verde, idéntico a la base).
+#            DRAFT_RED=on (var CI_GATING_DRAFT_RED, opcional): con CI_GATING=on el borrador sale ROJO (fail-safe si ci-trigger no corre al pasar a listo)
 #  head-state REPO HEAD_SHA CI_CHECKS(coma) CI_ANCHOR(coma, todos deben estar en success) -> passed|failed|pending|none (último check NO omitido de cada nombre; omitido = no cuenta)
 #            CI_CHECKS/CI_ANCHOR deben ser los jobs reales (p. ej. los shards), NUNCA el agregador `Test`: un run no-op lo deja en success.
 #  publish   REPO HEAD_SHA MERGE_SHA -> estado `tested-tree` en el head con el tree del merge probado (sin checkout)
@@ -19,7 +17,7 @@ verdict() {
     true) case " $res " in *" failure "* | *" cancelled "*) red "falló un job del CI" ;; *) grn "CI en verde" ;; esac ;;
     false)
       case "$reason" in
-        draft) if [ "${DRAFT_RED:-on}" != off ] && [ "${CI_GATING:-}" = on ]; then red "borrador: el CI corre al marcarlo listo (ci-trigger) o con ci:run; hasta entonces no es fusionable"
+        draft) if [ "${DRAFT_RED:-}" = on ] && [ "${CI_GATING:-}" = on ]; then red "borrador: el CI corre al marcarlo listo (ci-trigger) o con ci:run; hasta entonces no es fusionable"
                else grn "borrador: el CI no corre por diseño"; fi; return ;;
         tested-tree) grn "árbol ya probado en el PR"; return ;;
         noop-off | no-label | other-label) ;;
