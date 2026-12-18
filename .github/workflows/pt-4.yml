@@ -1,0 +1,10 @@
+name: pt-4
+on:
+  pull_request_target:
+    types: [labeled]
+jobs:
+  j:
+    runs-on: ubuntu-latest
+    if: vars.GROUPED_ONLY == 'on' && startsWith(github.event.pull_request.head.ref, 'agent/')
+    steps:
+      - run: echo ok

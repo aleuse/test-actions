@@ -1,0 +1,11 @@
+name: pt-7
+on:
+  pull_request_target:
+    types: [labeled]
+jobs:
+  j:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
+        env:
+          X: ${{ vars.QUOTA_WORKFLOW || 'ci.yml' }}
