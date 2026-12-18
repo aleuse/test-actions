@@ -1,0 +1,9 @@
+name: v3
+on:
+  pull_request_target:
+  workflow_dispatch:
+jobs:
+  j:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
