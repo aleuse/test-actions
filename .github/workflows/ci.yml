@@ -4,6 +4,7 @@
 # `workflow_dispatch:` bajo `on:` SOLO en la rama de ese caso (el script lo hace; no lo dejes en la rama por defecto).
 name: CI
 on:
+  workflow_dispatch:
   pull_request:
   push:
     branches: [main]
