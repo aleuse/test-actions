@@ -1,0 +1,107 @@
+# Sandbox D-01: reproduce la mecánica de los CI reales (plan + shards + agregador ci-gate + caller reusable `test / RSpec`) sin su coste.
+# Idéntico en lo que importa a standar-insurance-app / standar-api: mismos triggers (SIN labeled/ready_for_review), mismo plan/ci-gate.
+# El job de prueba falla si existe pilot/FAIL (así el piloto fabrica un head rojo). Para el control negativo (§ caso C7) añade
+# `workflow_dispatch:` bajo `on:` SOLO en la rama de ese caso (el script lo hace; no lo dejes en la rama por defecto).
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.run_attempt }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+      reason: ${{ steps.plan.outputs.reason }}
+      consume: ${{ steps.plan.outputs.consume }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+      - name: Live PR state (re-run requested by ci-trigger.yml)
+        id: live
+        if: github.event_name == 'pull_request' && github.run_attempt > 1 && vars.CI_GATING == 'on'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: bash .github/scripts/ci-trigger.sh live
+      - name: Decide
+        id: plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_USER: ${{ github.event.pull_request.user.login }}
+          LABEL: ${{ github.event.label.name }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          RERUN: ${{ github.run_attempt > 1 && 'true' || '' }}
+          LIVE_DRAFT: ${{ steps.live.outputs.draft }}
+          LIVE_LABELS: ${{ steps.live.outputs.labels }}
+          CI_GATING: ${{ vars.CI_GATING }}
+          CI_GATING_HUMANS: ${{ vars.CI_GATING_HUMANS }}
+        run: bash .github/scripts/ci-plan.sh
+  test:
+    needs: plan
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    uses: ./.github/workflows/rspec.yml
+    with:
+      plan_run: ${{ needs.plan.outputs.run }}
+  ci-gate:
+    name: ci-gate
+    needs: [plan, test]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: write
+      statuses: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+      - name: State of the checks already on this head
+        id: head
+        if: needs.plan.outputs.run == 'false' && github.event_name == 'pull_request'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          CI_CHECKS: test / shard 1,test / shard 2
+          CI_ANCHOR: test / shard 1,test / shard 2
+        run: echo "state=$(bash .github/scripts/ci-tree-status.sh head-state)" >> "$GITHUB_OUTPUT"
+      - name: Verdict
+        id: verdict
+        env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          PLAN_RUN: ${{ needs.plan.outputs.run }}
+          PLAN_REASON: ${{ needs.plan.outputs.reason }}
+          NEEDS_RESULTS: ${{ join(needs.*.result, ' ') }}
+          HEAD_STATE: ${{ steps.head.outputs.state }}
+          CI_GATING: ${{ vars.CI_GATING }}
+          DRAFT_RED: ${{ vars.CI_GATING_DRAFT_RED }}
+        run: bash .github/scripts/ci-tree-status.sh verdict | tee -a "$GITHUB_OUTPUT"
+      - name: Consume the ci:run label
+        if: ${{ !cancelled() && needs.plan.outputs.consume == 'true' }}
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        run: gh api -X DELETE "repos/$REPO/issues/$PR/labels/ci%3Arun" >/dev/null || echo "::warning::ci:run label not consumed"
+      - name: Fail when the verdict is red
+        if: steps.verdict.outputs.state != 'success'
+        env:
+          MESSAGE: ${{ steps.verdict.outputs.message }}
+        run: echo "::error::$MESSAGE" && exit 1

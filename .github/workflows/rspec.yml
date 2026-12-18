@@ -1,0 +1,35 @@
+# Sandbox D-01: imita el caller reusable de standar-api (contexto requerido `test / RSpec`). Los shards solo corren con plan_run=true.
+name: RSpec (reusable)
+on:
+  workflow_call:
+    inputs:
+      plan_run:
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  shard:
+    name: shard ${{ matrix.n }}
+    if: inputs.plan_run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        n: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Fail when the pilot asks for a red head
+        run: test ! -e pilot/FAIL
+  RSpec:
+    name: RSpec
+    needs: shard
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Aggregate
+        env:
+          SHARDS: ${{ needs.shard.result }}
+          PLAN_RUN: ${{ inputs.plan_run }}
+        run: test "$SHARDS" = success || { test "$SHARDS" = skipped && test "$PLAN_RUN" = false; }

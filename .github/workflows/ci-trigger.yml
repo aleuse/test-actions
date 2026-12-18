@@ -1,0 +1,75 @@
+name: CI trigger
+
+# D-01 (gating por etiqueta `ci:run`), diseño B2. INERTE por defecto: el job solo se ejecuta con vars.CI_GATING == 'on'; sin la variable el
+# workflow no crea ni un minuto facturable (los jobs omitidos no cuestan) ni cambia el veredicto de ningún check.
+#
+# Qué hace: con el gating encendido, `ci.yml` NO corre en `labeled`/`ready_for_review` (no están en su trigger, L-1928: un run no-op de esos
+# eventos podría tapar un head rojo). Este workflow reanuda el CI de un PR en esos dos eventos: pone `ci:run` si el PR pasa a «listo» y
+# hace `gh run rerun` del run `pull_request` de `ci.yml` del MISMO head (misma suite de checks, evento pull_request). El plan de ese run
+# lee el estado vivo del PR (etiqueta `ci:run`, borrador) y corre el CI completo; el agregador (ci-gate / ci-summary) consume la etiqueta.
+# Por qué NO `workflow_dispatch`: los checks de un run `workflow_dispatch` no satisfacen un check requerido (doc de GitHub, «Troubleshooting
+# required status checks»), así que el `ci-gate` rojo del run `pull_request` seguiría bloqueando el PR para siempre.
+# Falla segura: si el re-run no se puede pedir, un PR que acaba de pasar a «listo» vuelve a borrador (los borradores no se fusionan); una
+# etiqueta `ci:run` sin consumir deja `ci-gate` en el rojo anterior. Nunca produce un verde.
+# Permisos mínimos: actions: write (re-run), pull-requests: write (etiqueta y volver a borrador), contents: read (scripts del head).
+# NO usa pull_request_target ni ejecuta código del PR con secretos; PR de fork/Dependabot: no aplica (la guarda del `if`).
+# Código: .github/scripts/ci-trigger.sh (pruebas: ci-trigger.test.sh).
+on:
+  pull_request:
+    types: [labeled, ready_for_review]
+# Un grupo por PR solo para los eventos que cuentan; cualquier otra etiqueta cae en un grupo propio (un `labeled` ajeno no puede
+# sustituir a una petición de `ci:run` pendiente). Sin cancelar en curso: un re-run en marcha no se corta.
+concurrency:
+  group: ci-trigger-${{ github.event.pull_request.number }}-${{ (github.event.action == 'ready_for_review' || github.event.label.name == 'ci:run') && 'go' || github.run_id }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  rerun:
+    name: rerun
+    # La guarda vive en el job (no en el workflow): si no aplica queda omitido, sin runner ni minutos.
+    if: >-
+      vars.CI_GATING == 'on'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.user.login != 'dependabot[bot]'
+      && github.event.pull_request.draft == false
+      && (startsWith(github.event.pull_request.head.ref, 'agent/') || vars.CI_GATING_HUMANS == 'on')
+      && (github.event.action == 'ready_for_review' || (github.event.action == 'labeled' && github.event.label.name == 'ci:run'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      actions: write
+      pull-requests: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Checkout the scripts of the PR head
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Re-run the CI of this head
+        env:
+          ACTION: ${{ github.event.action }}
+          LABEL: ${{ github.event.label.name }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+          PR_USER: ${{ github.event.pull_request.user.login }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          CI_GATING: ${{ vars.CI_GATING }}
+          CI_GATING_HUMANS: ${{ vars.CI_GATING_HUMANS }}
+        run: bash .github/scripts/ci-trigger.sh run
+
+      # Fail-safe: si el re-run no salió (o falló antes, p. ej. el checkout), el PR que acaba de pasar a «listo» no puede quedar
+      # fusionable con el `ci-gate` verde de borrador: vuelve a borrador (los borradores no se fusionan). Pasarlo a «listo» reintenta.
+      - name: Back to draft when the re-run could not be requested
+        if: ${{ failure() && github.event.action == 'ready_for_review' }}
+        run: gh pr ready "$PR" --undo --repo "$REPO" || echo "::warning::could not convert the PR back to draft"
