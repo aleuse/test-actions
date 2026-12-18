@@ -1,0 +1,245 @@
+integrator-quota	Set up job	﻿2026-12-18T19:36:23.7343668Z Current runner version: '2.338.2'
+integrator-quota	Set up job	2026-12-18T19:36:23.7365658Z ##[group]Runner Image Provisioner
+integrator-quota	Set up job	2026-12-18T19:36:23.7366459Z Hosted Compute Agent
+integrator-quota	Set up job	2026-12-18T19:36:23.7366932Z Version: 20261207.648
+integrator-quota	Set up job	2026-12-18T19:36:23.7367502Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+integrator-quota	Set up job	2026-12-18T19:36:23.7368412Z Build Date: 2026-12-07T12:11:09Z
+integrator-quota	Set up job	2026-12-18T19:36:23.7369185Z Worker ID: {60d2c966-d1f2-4f9c-b49c-a460454432af}
+integrator-quota	Set up job	2026-12-18T19:36:23.7369760Z Region: westus3
+integrator-quota	Set up job	2026-12-18T19:36:23.7370206Z Cloud: Azure
+integrator-quota	Set up job	2026-12-18T19:36:23.7370677Z ##[endgroup]
+integrator-quota	Set up job	2026-12-18T19:36:23.7372135Z ##[group]Operating System
+integrator-quota	Set up job	2026-12-18T19:36:23.7372739Z Ubuntu
+integrator-quota	Set up job	2026-12-18T19:36:23.7373180Z 26.04.1
+integrator-quota	Set up job	2026-12-18T19:36:23.7373600Z LTS
+integrator-quota	Set up job	2026-12-18T19:36:23.7374058Z ##[endgroup]
+integrator-quota	Set up job	2026-12-18T19:36:23.7374545Z ##[group]Runner Image
+integrator-quota	Set up job	2026-12-18T19:36:23.7375037Z Image: ubuntu-26.04
+integrator-quota	Set up job	2026-12-18T19:36:23.7375540Z Version: 20261214.36.1
+integrator-quota	Set up job	2026-12-18T19:36:23.7376436Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+integrator-quota	Set up job	2026-12-18T19:36:23.7378186Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+integrator-quota	Set up job	2026-12-18T19:36:23.7378927Z ##[endgroup]
+integrator-quota	Set up job	2026-12-18T19:36:23.7380216Z ##[group]GITHUB_TOKEN Permissions
+integrator-quota	Set up job	2026-12-18T19:36:23.7381755Z Actions: write
+integrator-quota	Set up job	2026-12-18T19:36:23.7382369Z Contents: read
+integrator-quota	Set up job	2026-12-18T19:36:23.7382825Z Issues: write
+integrator-quota	Set up job	2026-12-18T19:36:23.7383354Z Metadata: read
+integrator-quota	Set up job	2026-12-18T19:36:23.7383800Z PullRequests: write
+integrator-quota	Set up job	2026-12-18T19:36:23.7384257Z ##[endgroup]
+integrator-quota	Set up job	2026-12-18T19:36:23.7386029Z Secret source: Actions
+integrator-quota	Set up job	2026-12-18T19:36:23.7386765Z Cache mode: read
+integrator-quota	Set up job	2026-12-18T19:36:23.7387410Z Prepare workflow directory
+integrator-quota	Set up job	2026-12-18T19:36:23.7664453Z Prepare all required actions
+integrator-quota	Set up job	2026-12-18T19:36:23.7742054Z Getting action download info
+integrator-quota	Set up job	2026-12-18T19:36:24.1299234Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+integrator-quota	Set up job	2026-12-18T19:36:24.3406546Z Complete job name: integrator-quota
+integrator-quota	Script desde la rama base (no del PR)	﻿2026-12-18T19:36:24.4127121Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4128121Z with:
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4128523Z   ref: 8d1bd6764f14af9567163d03249547b7d8e89911
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4129016Z   sparse-checkout: .github/scripts
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4129460Z   persist-credentials: false
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4129878Z   repository: aleuse/test-actions
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4133153Z   token: ***
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4133526Z   ssh-strict: true
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4133891Z   ssh-user: git
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4134248Z   clean: true
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4134610Z   sparse-checkout-cone-mode: true
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4135035Z   fetch-depth: 1
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4135386Z   fetch-tags: false
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4135750Z   show-progress: true
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4136119Z   lfs: false
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4136454Z   submodules: false
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4136828Z   set-safe-directory: true
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4137235Z   allow-unsafe-pr-checkout: false
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4137897Z ##[endgroup]
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4986006Z Syncing repository: aleuse/test-actions
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4988115Z ##[group]Getting Git version info
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4989055Z Working directory is '/home/runner/work/test-actions/test-actions'
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4990351Z [command]/usr/bin/git version
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4990977Z git version 2.56.1
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5000375Z ##[endgroup]
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5010567Z Temporarily overriding HOME='/home/runner/work/_temp/9cfea64d-2c84-4fc3-b3eb-591df45e888b' before making global git config changes
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5012463Z Adding repository directory to the temporary git global config as a safe directory
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5014429Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/test-actions/test-actions
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5063466Z Deleting the contents of '/home/runner/work/test-actions/test-actions'
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5065796Z ##[group]Determining repository object format
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5067016Z ##[endgroup]
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5068290Z ##[group]Initializing the repository
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5070272Z [command]/usr/bin/git init /home/runner/work/test-actions/test-actions
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5148141Z hint: Using 'master' as the name for the initial branch. This default branch name
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5149733Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5151221Z hint: to use in all of your new repositories, which will suppress this warning,
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5152460Z hint: call:
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5153320Z hint:
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5154094Z hint: 	git config --global init.defaultBranch <name>
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5154857Z hint:
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5155565Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5156679Z hint: 'development'. The just-created branch can be renamed via this command:
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5157556Z hint:
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5158160Z hint: 	git branch -m <name>
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5158562Z hint:
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5159118Z hint: Disable this message with "git config set advice.defaultBranchName false"
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5167870Z Initialized empty Git repository in /home/runner/work/test-actions/test-actions/.git/
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5170398Z [command]/usr/bin/git remote add origin https://github.com/aleuse/test-actions
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5220630Z ##[endgroup]
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5222103Z ##[group]Disabling automatic garbage collection
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5223834Z [command]/usr/bin/git config --local gc.auto 0
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5257125Z ##[endgroup]
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5262484Z ##[group]Setting up auth
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5263372Z Removing SSH command configuration
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5264599Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5290851Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5860924Z Removing HTTP extra header
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5866026Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5894847Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.6123487Z Removing includeIf entries pointing to credentials config files
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.6128361Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.6156385Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.6391689Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-2f5f18e4-1b38-47ce-978a-76397ab01f4d.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.6425282Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/test-actions/test-actions/.git.path /home/runner/work/_temp/git-credentials-2f5f18e4-1b38-47ce-978a-76397ab01f4d.config
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.6452659Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/test-actions/test-actions/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-2f5f18e4-1b38-47ce-978a-76397ab01f4d.config
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.6482589Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-2f5f18e4-1b38-47ce-978a-76397ab01f4d.config
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.6510045Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-2f5f18e4-1b38-47ce-978a-76397ab01f4d.config
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.6535119Z ##[endgroup]
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.6535737Z ##[group]Fetching the repository
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:24.6540685Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --filter=blob:none --depth=1 origin 8d1bd6764f14af9567163d03249547b7d8e89911
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.0046411Z From https://github.com/aleuse/test-actions
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.0047490Z  * branch            8d1bd6764f14af9567163d03249547b7d8e89911 -> FETCH_HEAD
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.0055913Z [command]/usr/bin/git rev-parse --verify --quiet 8d1bd6764f14af9567163d03249547b7d8e89911^{object}
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.0081687Z 8d1bd6764f14af9567163d03249547b7d8e89911
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.0084372Z ##[endgroup]
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.0085300Z ##[group]Determining the checkout info
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.0086349Z ##[endgroup]
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.0087230Z ##[group]Setting up sparse checkout
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.0088880Z [command]/usr/bin/git sparse-checkout set .github/scripts
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.0225337Z ##[endgroup]
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.0226301Z ##[group]Checking out the ref
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.0228372Z [command]/usr/bin/git checkout --progress --force 8d1bd6764f14af9567163d03249547b7d8e89911
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4236380Z Note: switching to '8d1bd6764f14af9567163d03249547b7d8e89911'.
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4237221Z 
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4237815Z You are in 'detached HEAD' state. You can look around, make experimental
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4238655Z changes and commit them, and you can discard any commits you make in this
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4239445Z state without impacting any branches by switching back to a branch.
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4239917Z 
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4240227Z If you want to create a new branch to retain commits you create, you may
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4240965Z do so (now or later) by using -c with the switch command. Example:
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4241404Z 
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4241599Z   git switch -c <new-branch-name>
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4241901Z 
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4247163Z Or undo this operation with:
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4247841Z 
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4248124Z   git switch -
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4248486Z 
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4249121Z Turn off this advice by setting config variable advice.detachedHead to false
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4249821Z 
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4250951Z HEAD is now at 8d1bd67 sandbox: D-03/D-04 canonicos con pull_request_target (politica de eventos del repo) + label-as-bot
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4253729Z ##[endgroup]
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4300242Z [command]/usr/bin/git log -1 --format=%H
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4326538Z 8d1bd6764f14af9567163d03249547b7d8e89911
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4334767Z ##[group]Removing auth
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4335501Z Removing SSH command configuration
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4338098Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4368332Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4627192Z Removing HTTP extra header
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4629032Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4660070Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4894911Z Removing includeIf entries pointing to credentials config files
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4897052Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4920068Z includeif.gitdir:/home/runner/work/test-actions/test-actions/.git.path
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4921587Z includeif.gitdir:/home/runner/work/test-actions/test-actions/.git/worktrees/*.path
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4922769Z includeif.gitdir:/github/workspace/.git.path
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4923734Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4927914Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/test-actions/test-actions/.git.path
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4948235Z /home/runner/work/_temp/git-credentials-2f5f18e4-1b38-47ce-978a-76397ab01f4d.config
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4960753Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/test-actions/test-actions/.git.path \/home\/runner\/work\/_temp\/git\-credentials\-2f5f18e4\-1b38\-47ce\-978a\-76397ab01f4d\.config
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.4991415Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/test-actions/test-actions/.git/worktrees/*.path
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.5011991Z /home/runner/work/_temp/git-credentials-2f5f18e4-1b38-47ce-978a-76397ab01f4d.config
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.5020142Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/test-actions/test-actions/.git/worktrees/*.path \/home\/runner\/work\/_temp\/git\-credentials\-2f5f18e4\-1b38\-47ce\-978a\-76397ab01f4d\.config
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.5050006Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.5072741Z /github/runner_temp/git-credentials-2f5f18e4-1b38-47ce-978a-76397ab01f4d.config
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.5080546Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-2f5f18e4\-1b38\-47ce\-978a\-76397ab01f4d\.config
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.5111802Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.5133104Z /github/runner_temp/git-credentials-2f5f18e4-1b38-47ce-978a-76397ab01f4d.config
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.5140253Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-2f5f18e4\-1b38\-47ce\-978a\-76397ab01f4d\.config
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.5169264Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.5399490Z Removing credentials config '/home/runner/work/_temp/git-credentials-2f5f18e4-1b38-47ce-978a-76397ab01f4d.config'
+integrator-quota	Script desde la rama base (no del PR)	2026-12-18T19:36:25.5406884Z ##[endgroup]
+integrator-quota	Cuota	﻿2026-12-18T19:36:25.5629473Z ##[group]Run set -euo pipefail
+integrator-quota	Cuota	2026-12-18T19:36:25.5630574Z ^[[36;1mset -euo pipefail^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5631776Z ^[[36;1m[ -n "${QUOTA:-}" ] || unset QUOTA; [ -n "${WINDOW_H:-}" ] || unset WINDOW_H^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5634107Z ^[[36;1mread -r COMMITS CREATED_AT LABELS < <(gh api "repos/$REPO/pulls/$PR" --jq '[.commits, .created_at, ([.labels[].name] | tojson)] | @tsv')^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5636675Z ^[[36;1mSINCE=$(jq -nr --argjson h "${WINDOW_H:-24}" 'now - ($h * 3600) | strftime("%Y-%m-%dT%H:%M:%SZ")')^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5639350Z ^[[36;1mruns() { gh api "repos/$REPO/actions/workflows/$WF/runs?event=pull_request&branch=$HEAD_REF&created=%3E%3D$SINCE&per_page=100" \^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5641961Z ^[[36;1m           --jq '[.workflow_runs[] | {id, created_at, status, conclusion, head_sha, run_attempt}]'; }^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5644273Z ^[[36;1m# el CI arranca a la vez que esta guarda: espera (hasta ~60 s) a que aparezca la corrida candidata de este head^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5646370Z ^[[36;1mcase "$ACTION" in opened | reopened | synchronize | ready_for_review)^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5648811Z ^[[36;1m  for _ in 1 2 3 4 5 6; do RUNS=$(runs); jq -e --arg h "$HEAD_SHA" 'any(.[]; .head_sha == $h)' <<<"$RUNS" >/dev/null && break; sleep 10; done ;;^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5650660Z ^[[36;1m*) RUNS=$(runs) ;; esac^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5651545Z ^[[36;1mEVENTS=[]^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5652368Z ^[[36;1mif [ -n "${FORCE_LABELERS:-}" ]; then^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5655121Z ^[[36;1m  EVENTS=$(gh api --paginate "repos/$REPO/issues/$PR/events" --jq '.[] | select(.event=="labeled" or .event=="unlabeled") | {event, label: .label.name, actor: .actor.login, created_at}' | jq -cs .) || EVENTS=[]^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5657941Z ^[[36;1mfi^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5658757Z ^[[36;1mexport COMMITS CREATED_AT LABELS RUNS EVENTS^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5660754Z ^[[36;1mGITHUB_OUTPUT=/dev/stdout bash .github/scripts/integrator-quota.sh | tee "$RUNNER_TEMP/q" >> "$GITHUB_STEP_SUMMARY"^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5662648Z ^[[36;1mcat "$RUNNER_TEMP/q"^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5663814Z ^[[36;1mget() { sed -n "s/^$1=//p" "$RUNNER_TEMP/q"; }^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5664940Z ^[[36;1mused=$(get used); action=$(get action)^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5665951Z ^[[36;1mcase "$action" in^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5667041Z ^[[36;1m  cancel) # solo la corrida candidata de este head que siga viva^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5669024Z ^[[36;1m    ids=$(jq -r --arg h "$HEAD_SHA" '.[] | select(.head_sha == $h and .status != "completed") | .id' <<<"$RUNS")^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5670643Z ^[[36;1m    for id in $ids; do^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5671865Z ^[[36;1m      gh api -X POST "repos/$REPO/actions/runs/$id/cancel" >/dev/null || true^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5673169Z ^[[36;1m    done^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5674896Z ^[[36;1m    # sin corrida candidata (p. ej. ready_for_review en api, cuyo ci.yml no arranca con ese evento) no hay gasto que frenar: aviso, no rojo^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5678108Z ^[[36;1m    if [ -z "$ids" ]; then echo "::warning::cuota de integrador agotada ($used/${QUOTA:-2}) pero este evento no arranco CI: nada que cancelar"; exit 0; fi^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5681253Z ^[[36;1m    echo "::error::cuota de integrador agotada ($used/${QUOTA:-2} corridas en ${WINDOW_H:-24} h): L debe poner ci:force para una corrida mas"^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5683243Z ^[[36;1m    exit 1 ;;^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5684504Z ^[[36;1m  rerun)  # `ci:force` recien puesta: relanza la ultima corrida cancelada de este head^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5687011Z ^[[36;1m    id=$(jq -r --arg h "$HEAD_SHA" '[.[] | select(.head_sha == $h and .conclusion == "cancelled")] | sort_by(.created_at) | last | .id // empty' <<<"$RUNS")^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5689461Z ^[[36;1m    [ -z "$id" ] || gh api -X POST "repos/$REPO/actions/runs/$id/rerun" >/dev/null^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5691210Z ^[[36;1m    gh api -X DELETE "repos/$REPO/issues/$PR/labels/ci:force" >/dev/null || true^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5694207Z ^[[36;1m    gh api -X POST "repos/$REPO/issues/$PR/comments" -f body="ci:force usado por $ACTOR el $(date -u +%FT%TZ): corrida extra sobre $HEAD_SHA (cuota $used/${QUOTA:-2} en ${WINDOW_H:-24} h)." >/dev/null ;;^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5697871Z ^[[36;1m  unlabel) # `ci:force` puesta con cuota libre: no hace falta; se retira para que no quede como autorizacion latente^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5700045Z ^[[36;1m    gh api -X DELETE "repos/$REPO/issues/$PR/labels/ci:force" >/dev/null || true^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5703240Z ^[[36;1m    gh api -X POST "repos/$REPO/issues/$PR/comments" -f body="ci:force retirada: la cuota no estaba agotada ($used/${QUOTA:-2} en ${WINDOW_H:-24} h). Se vuelve a poner solo cuando haga falta una corrida extra." >/dev/null ;;^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5706007Z ^[[36;1m  consume)^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5707148Z ^[[36;1m    gh api -X DELETE "repos/$REPO/issues/$PR/labels/ci:force" >/dev/null || true^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5710209Z ^[[36;1m    gh api -X POST "repos/$REPO/issues/$PR/comments" -f body="ci:force consumido por $ACTOR el $(date -u +%FT%TZ): corrida extra sobre $HEAD_SHA (cuota $used/${QUOTA:-2} en ${WINDOW_H:-24} h)." >/dev/null ;;^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5712777Z ^[[36;1mesac^[[0m
+integrator-quota	Cuota	2026-12-18T19:36:25.5750361Z shell: /usr/bin/bash -e {0}
+integrator-quota	Cuota	2026-12-18T19:36:25.5751181Z env:
+integrator-quota	Cuota	2026-12-18T19:36:25.5759626Z   GH_TOKEN: ***
+integrator-quota	Cuota	2026-12-18T19:36:25.5760335Z   REPO: aleuse/test-actions
+integrator-quota	Cuota	2026-12-18T19:36:25.5761106Z   PR: 110
+integrator-quota	Cuota	2026-12-18T19:36:25.5761754Z   HEAD_REF: agent/d03-tamper
+integrator-quota	Cuota	2026-12-18T19:36:25.5762704Z   HEAD_SHA: 23abc6c6f0c06dd49fd480c8421a09dad20aad19
+integrator-quota	Cuota	2026-12-18T19:36:25.5763714Z   ACTION: opened
+integrator-quota	Cuota	2026-12-18T19:36:25.5764377Z   LABEL: 
+integrator-quota	Cuota	2026-12-18T19:36:25.5765004Z   ACTOR: aleuse
+integrator-quota	Cuota	2026-12-18T19:36:25.5765723Z   FORCE_LABELERS: github-actions[bot]
+integrator-quota	Cuota	2026-12-18T19:36:25.5766590Z   QUOTA: 
+integrator-quota	Cuota	2026-12-18T19:36:25.5767200Z   WINDOW_H: 
+integrator-quota	Cuota	2026-12-18T19:36:25.5767928Z   WF: ci.yml
+integrator-quota	Cuota	2026-12-18T19:36:25.5768553Z ##[endgroup]
+integrator-quota	Cuota	2026-12-18T19:36:27.4891213Z integrator=false
+integrator-quota	Cuota	2026-12-18T19:36:27.4891650Z used=0
+integrator-quota	Cuota	2026-12-18T19:36:27.4891889Z quota=2
+integrator-quota	Cuota	2026-12-18T19:36:27.4892123Z verdict=allow
+integrator-quota	Cuota	2026-12-18T19:36:27.4892350Z action=none
+integrator-quota	Cuota	2026-12-18T19:36:27.4893057Z reason=not-integrator
+integrator-quota	Post Script desde la rama base (no del PR)	﻿2026-12-18T19:36:27.7014271Z Post job cleanup.
+integrator-quota	Post Script desde la rama base (no del PR)	2026-12-18T19:36:27.7748460Z [command]/usr/bin/git version
+integrator-quota	Post Script desde la rama base (no del PR)	2026-12-18T19:36:27.7794209Z git version 2.56.1
+integrator-quota	Post Script desde la rama base (no del PR)	2026-12-18T19:36:27.7825663Z Temporarily overriding HOME='/home/runner/work/_temp/1c9f8302-b46d-49de-b5f6-77e6214dbdb4' before making global git config changes
+integrator-quota	Post Script desde la rama base (no del PR)	2026-12-18T19:36:27.7826746Z Adding repository directory to the temporary git global config as a safe directory
+integrator-quota	Post Script desde la rama base (no del PR)	2026-12-18T19:36:27.7830130Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/test-actions/test-actions
+integrator-quota	Post Script desde la rama base (no del PR)	2026-12-18T19:36:27.8137723Z Removing SSH command configuration
+integrator-quota	Post Script desde la rama base (no del PR)	2026-12-18T19:36:27.8143992Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+integrator-quota	Post Script desde la rama base (no del PR)	2026-12-18T19:36:27.8185947Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+integrator-quota	Post Script desde la rama base (no del PR)	2026-12-18T19:36:27.8464903Z Removing HTTP extra header
+integrator-quota	Post Script desde la rama base (no del PR)	2026-12-18T19:36:27.8470325Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+integrator-quota	Post Script desde la rama base (no del PR)	2026-12-18T19:36:27.8509414Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+integrator-quota	Post Script desde la rama base (no del PR)	2026-12-18T19:36:27.8756455Z Removing includeIf entries pointing to credentials config files
+integrator-quota	Post Script desde la rama base (no del PR)	2026-12-18T19:36:27.8762003Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+integrator-quota	Post Script desde la rama base (no del PR)	2026-12-18T19:36:27.8792174Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+integrator-quota	Complete job	﻿2026-12-18T19:36:27.9169385Z Cleaning up orphan processes

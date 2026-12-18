@@ -1,0 +1,206 @@
+grouped-only	Set up job	﻿2026-12-18T19:36:23.1954278Z Current runner version: '2.338.2'
+grouped-only	Set up job	2026-12-18T19:36:23.1982622Z ##[group]Runner Image Provisioner
+grouped-only	Set up job	2026-12-18T19:36:23.1983258Z Hosted Compute Agent
+grouped-only	Set up job	2026-12-18T19:36:23.1983784Z Version: 20261207.648
+grouped-only	Set up job	2026-12-18T19:36:23.1984344Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+grouped-only	Set up job	2026-12-18T19:36:23.1985482Z Build Date: 2026-12-07T12:11:09Z
+grouped-only	Set up job	2026-12-18T19:36:23.1986092Z Worker ID: {960f5df6-6591-45d7-b5fd-d09ba36a4e54}
+grouped-only	Set up job	2026-12-18T19:36:23.1986703Z Region: centralus
+grouped-only	Set up job	2026-12-18T19:36:23.1987249Z Cloud: Azure
+grouped-only	Set up job	2026-12-18T19:36:23.1987716Z ##[endgroup]
+grouped-only	Set up job	2026-12-18T19:36:23.1989318Z ##[group]Operating System
+grouped-only	Set up job	2026-12-18T19:36:23.1989967Z Ubuntu
+grouped-only	Set up job	2026-12-18T19:36:23.1990445Z 26.04.1
+grouped-only	Set up job	2026-12-18T19:36:23.1990969Z LTS
+grouped-only	Set up job	2026-12-18T19:36:23.1991446Z ##[endgroup]
+grouped-only	Set up job	2026-12-18T19:36:23.1992072Z ##[group]Runner Image
+grouped-only	Set up job	2026-12-18T19:36:23.1992643Z Image: ubuntu-26.04
+grouped-only	Set up job	2026-12-18T19:36:23.1993194Z Version: 20261214.36.1
+grouped-only	Set up job	2026-12-18T19:36:23.1994238Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+grouped-only	Set up job	2026-12-18T19:36:23.1996086Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+grouped-only	Set up job	2026-12-18T19:36:23.1996989Z ##[endgroup]
+grouped-only	Set up job	2026-12-18T19:36:23.1998344Z ##[group]GITHUB_TOKEN Permissions
+grouped-only	Set up job	2026-12-18T19:36:23.2000686Z Contents: read
+grouped-only	Set up job	2026-12-18T19:36:23.2001238Z Issues: read
+grouped-only	Set up job	2026-12-18T19:36:23.2001862Z Metadata: read
+grouped-only	Set up job	2026-12-18T19:36:23.2002356Z PullRequests: read
+grouped-only	Set up job	2026-12-18T19:36:23.2002872Z ##[endgroup]
+grouped-only	Set up job	2026-12-18T19:36:23.2004845Z Secret source: Actions
+grouped-only	Set up job	2026-12-18T19:36:23.2005730Z Cache mode: read
+grouped-only	Set up job	2026-12-18T19:36:23.2006791Z Prepare workflow directory
+grouped-only	Set up job	2026-12-18T19:36:23.2276293Z Prepare all required actions
+grouped-only	Set up job	2026-12-18T19:36:23.2331349Z Getting action download info
+grouped-only	Set up job	2026-12-18T19:36:23.5809643Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+grouped-only	Set up job	2026-12-18T19:36:23.7501103Z Complete job name: grouped-only
+grouped-only	Script desde la rama base (no del PR)	﻿2026-12-18T19:36:23.8092374Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.8092994Z with:
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.8093283Z   ref: 8d1bd6764f14af9567163d03249547b7d8e89911
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.8093651Z   sparse-checkout: .github/scripts
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.8093981Z   persist-credentials: false
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.8094299Z   repository: aleuse/test-actions
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.8096780Z   token: ***
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.8097136Z   ssh-strict: true
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.8097401Z   ssh-user: git
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.8097662Z   clean: true
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.8098034Z   sparse-checkout-cone-mode: true
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.8098354Z   fetch-depth: 1
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.8098617Z   fetch-tags: false
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.8098890Z   show-progress: true
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.8099163Z   lfs: false
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.8099413Z   submodules: false
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.8099696Z   set-safe-directory: true
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.8100011Z   allow-unsafe-pr-checkout: false
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.8100419Z ##[endgroup]
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.8896192Z Syncing repository: aleuse/test-actions
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.8898387Z ##[group]Getting Git version info
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.8899081Z Working directory is '/home/runner/work/test-actions/test-actions'
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.8900137Z [command]/usr/bin/git version
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.8939892Z git version 2.56.1
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.8953944Z ##[endgroup]
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.8962270Z Temporarily overriding HOME='/home/runner/work/_temp/481bf6ff-4dd0-45e1-9f7b-ebbe7c218dcd' before making global git config changes
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.8963608Z Adding repository directory to the temporary git global config as a safe directory
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.8968630Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/test-actions/test-actions
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9039732Z Deleting the contents of '/home/runner/work/test-actions/test-actions'
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9042328Z ##[group]Determining repository object format
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9043910Z ##[endgroup]
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9044346Z ##[group]Initializing the repository
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9049168Z [command]/usr/bin/git init /home/runner/work/test-actions/test-actions
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9171025Z hint: Using 'master' as the name for the initial branch. This default branch name
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9172184Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9172891Z hint: to use in all of your new repositories, which will suppress this warning,
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9173444Z hint: call:
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9173824Z hint:
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9174278Z hint: 	git config --global init.defaultBranch <name>
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9174751Z hint:
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9175202Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9175953Z hint: 'development'. The just-created branch can be renamed via this command:
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9176492Z hint:
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9176852Z hint: 	git branch -m <name>
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9177241Z hint:
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9177723Z hint: Disable this message with "git config set advice.defaultBranchName false"
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9209273Z Initialized empty Git repository in /home/runner/work/test-actions/test-actions/.git/
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9221514Z [command]/usr/bin/git remote add origin https://github.com/aleuse/test-actions
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9292431Z ##[endgroup]
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9293217Z ##[group]Disabling automatic garbage collection
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9296757Z [command]/usr/bin/git config --local gc.auto 0
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9333838Z ##[endgroup]
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9334586Z ##[group]Setting up auth
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9335088Z Removing SSH command configuration
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9340732Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9378106Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9773935Z Removing HTTP extra header
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9779015Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:23.9845961Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.0086231Z Removing includeIf entries pointing to credentials config files
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.0091568Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.0122941Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.0365368Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-2f5d3d04-2ed2-4810-ae50-a2a3f072b6cc.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.0402134Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/test-actions/test-actions/.git.path /home/runner/work/_temp/git-credentials-2f5d3d04-2ed2-4810-ae50-a2a3f072b6cc.config
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.0431691Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/test-actions/test-actions/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-2f5d3d04-2ed2-4810-ae50-a2a3f072b6cc.config
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.0465997Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-2f5d3d04-2ed2-4810-ae50-a2a3f072b6cc.config
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.0495496Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-2f5d3d04-2ed2-4810-ae50-a2a3f072b6cc.config
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.0523638Z ##[endgroup]
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.0524141Z ##[group]Fetching the repository
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.0529607Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --filter=blob:none --depth=1 origin 8d1bd6764f14af9567163d03249547b7d8e89911
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.2820193Z From https://github.com/aleuse/test-actions
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.2821375Z  * branch            8d1bd6764f14af9567163d03249547b7d8e89911 -> FETCH_HEAD
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.2829177Z [command]/usr/bin/git rev-parse --verify --quiet 8d1bd6764f14af9567163d03249547b7d8e89911^{object}
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.2857620Z 8d1bd6764f14af9567163d03249547b7d8e89911
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.2861701Z ##[endgroup]
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.2862392Z ##[group]Determining the checkout info
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.2863103Z ##[endgroup]
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.2863685Z ##[group]Setting up sparse checkout
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.2866545Z [command]/usr/bin/git sparse-checkout set .github/scripts
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.2919140Z ##[endgroup]
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.2920010Z ##[group]Checking out the ref
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.2922889Z [command]/usr/bin/git checkout --progress --force 8d1bd6764f14af9567163d03249547b7d8e89911
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4919435Z Note: switching to '8d1bd6764f14af9567163d03249547b7d8e89911'.
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4920144Z 
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4920423Z You are in 'detached HEAD' state. You can look around, make experimental
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4921020Z changes and commit them, and you can discard any commits you make in this
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4921630Z state without impacting any branches by switching back to a branch.
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4921969Z 
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4922200Z If you want to create a new branch to retain commits you create, you may
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4922763Z do so (now or later) by using -c with the switch command. Example:
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4923079Z 
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4923242Z   git switch -c <new-branch-name>
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4923463Z 
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4923633Z Or undo this operation with:
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4923838Z 
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4923966Z   git switch -
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4924119Z 
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4924377Z Turn off this advice by setting config variable advice.detachedHead to false
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4924743Z 
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4925427Z HEAD is now at 8d1bd67 sandbox: D-03/D-04 canonicos con pull_request_target (politica de eventos del repo) + label-as-bot
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4928406Z ##[endgroup]
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.4980738Z [command]/usr/bin/git log -1 --format=%H
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5010192Z 8d1bd6764f14af9567163d03249547b7d8e89911
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5019260Z ##[group]Removing auth
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5019906Z Removing SSH command configuration
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5022749Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5055729Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5337579Z Removing HTTP extra header
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5340030Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5374645Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5632443Z Removing includeIf entries pointing to credentials config files
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5635190Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5662610Z includeif.gitdir:/home/runner/work/test-actions/test-actions/.git.path
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5663585Z includeif.gitdir:/home/runner/work/test-actions/test-actions/.git/worktrees/*.path
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5664152Z includeif.gitdir:/github/workspace/.git.path
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5664595Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5670845Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/test-actions/test-actions/.git.path
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5696671Z /home/runner/work/_temp/git-credentials-2f5d3d04-2ed2-4810-ae50-a2a3f072b6cc.config
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5707520Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/test-actions/test-actions/.git.path \/home\/runner\/work\/_temp\/git\-credentials\-2f5d3d04\-2ed2\-4810\-ae50\-a2a3f072b6cc\.config
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5761254Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/test-actions/test-actions/.git/worktrees/*.path
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5789753Z /home/runner/work/_temp/git-credentials-2f5d3d04-2ed2-4810-ae50-a2a3f072b6cc.config
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5803914Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/test-actions/test-actions/.git/worktrees/*.path \/home\/runner\/work\/_temp\/git\-credentials\-2f5d3d04\-2ed2\-4810\-ae50\-a2a3f072b6cc\.config
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5842253Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5868803Z /github/runner_temp/git-credentials-2f5d3d04-2ed2-4810-ae50-a2a3f072b6cc.config
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5876516Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-2f5d3d04\-2ed2\-4810\-ae50\-a2a3f072b6cc\.config
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5922103Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5949709Z /github/runner_temp/git-credentials-2f5d3d04-2ed2-4810-ae50-a2a3f072b6cc.config
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5965834Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-2f5d3d04\-2ed2\-4810\-ae50\-a2a3f072b6cc\.config
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.5995303Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.6260524Z Removing credentials config '/home/runner/work/_temp/git-credentials-2f5d3d04-2ed2-4810-ae50-a2a3f072b6cc.config'
+grouped-only	Script desde la rama base (no del PR)	2026-12-18T19:36:24.6269046Z ##[endgroup]
+grouped-only	Veredicto	﻿2026-12-18T19:36:24.6460244Z ##[group]Run set -euo pipefail
+grouped-only	Veredicto	2026-12-18T19:36:24.6460810Z ^[[36;1mset -euo pipefail^[[0m
+grouped-only	Veredicto	2026-12-18T19:36:24.6461526Z ^[[36;1m# etiquetas actuales (no las del evento: pueden estar rezagadas) y, si hay lista de L, quien puso la etiqueta^[[0m
+grouped-only	Veredicto	2026-12-18T19:36:24.6462367Z ^[[36;1mLABELS=$(gh api "repos/$REPO/issues/$PR" --jq '[.labels[].name]')^[[0m
+grouped-only	Veredicto	2026-12-18T19:36:24.6462860Z ^[[36;1mEVENTS=[]^[[0m
+grouped-only	Veredicto	2026-12-18T19:36:24.6463174Z ^[[36;1mif [ -n "${GROUP_LABELERS:-}" ]; then^[[0m
+grouped-only	Veredicto	2026-12-18T19:36:24.6464185Z ^[[36;1m  EVENTS=$(gh api --paginate "repos/$REPO/issues/$PR/events" --jq '.[] | select(.event=="labeled" or .event=="unlabeled") | {event, label: .label.name, actor: .actor.login, created_at}' | jq -cs .) \^[[0m
+grouped-only	Veredicto	2026-12-18T19:36:24.6465132Z ^[[36;1m    || EVENTS=[]^[[0m
+grouped-only	Veredicto	2026-12-18T19:36:24.6465432Z ^[[36;1mfi^[[0m
+grouped-only	Veredicto	2026-12-18T19:36:24.6465707Z ^[[36;1mexport LABELS EVENTS^[[0m
+grouped-only	Veredicto	2026-12-18T19:36:24.6466363Z ^[[36;1mGITHUB_OUTPUT=/dev/stdout bash .github/scripts/grouped-only.sh | tee -a "$GITHUB_STEP_SUMMARY" > "$RUNNER_TEMP/out"^[[0m
+grouped-only	Veredicto	2026-12-18T19:36:24.6467109Z ^[[36;1mcat "$RUNNER_TEMP/out"^[[0m
+grouped-only	Veredicto	2026-12-18T19:36:24.6467498Z ^[[36;1mgrep -q '^state=success' "$RUNNER_TEMP/out"^[[0m
+grouped-only	Veredicto	2026-12-18T19:36:24.6507130Z shell: /usr/bin/bash -e {0}
+grouped-only	Veredicto	2026-12-18T19:36:24.6507551Z env:
+grouped-only	Veredicto	2026-12-18T19:36:24.6510555Z   GH_TOKEN: ***
+grouped-only	Veredicto	2026-12-18T19:36:24.6510839Z   REPO: aleuse/test-actions
+grouped-only	Veredicto	2026-12-18T19:36:24.6511149Z   PR: 110
+grouped-only	Veredicto	2026-12-18T19:36:24.6511409Z   HEAD_REF: agent/d03-tamper
+grouped-only	Veredicto	2026-12-18T19:36:24.6511744Z   GROUP_LABELERS: github-actions[bot]
+grouped-only	Veredicto	2026-12-18T19:36:24.6512087Z   GROUP_LABEL: 
+grouped-only	Veredicto	2026-12-18T19:36:24.6512351Z ##[endgroup]
+grouped-only	Veredicto	2026-12-18T19:36:25.7079173Z state=failure
+grouped-only	Veredicto	2026-12-18T19:36:25.7080724Z message=PR de rama agent/* sin la etiqueta 'group': los agentes empujan ramas; L abre el PR agrupador y pone 'group'
+grouped-only	Veredicto	2026-12-18T19:36:25.7109812Z ##[error]Process completed with exit code 1.
+grouped-only	Post Script desde la rama base (no del PR)	﻿2026-12-18T19:36:25.7405193Z Post job cleanup.
+grouped-only	Post Script desde la rama base (no del PR)	2026-12-18T19:36:25.8049034Z [command]/usr/bin/git version
+grouped-only	Post Script desde la rama base (no del PR)	2026-12-18T19:36:25.8084395Z git version 2.56.1
+grouped-only	Post Script desde la rama base (no del PR)	2026-12-18T19:36:25.8113276Z Temporarily overriding HOME='/home/runner/work/_temp/58881896-4056-44ce-b830-88a3b62a8677' before making global git config changes
+grouped-only	Post Script desde la rama base (no del PR)	2026-12-18T19:36:25.8116737Z Adding repository directory to the temporary git global config as a safe directory
+grouped-only	Post Script desde la rama base (no del PR)	2026-12-18T19:36:25.8119628Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/test-actions/test-actions
+grouped-only	Post Script desde la rama base (no del PR)	2026-12-18T19:36:25.8152485Z Removing SSH command configuration
+grouped-only	Post Script desde la rama base (no del PR)	2026-12-18T19:36:25.8157541Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+grouped-only	Post Script desde la rama base (no del PR)	2026-12-18T19:36:25.8200314Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+grouped-only	Post Script desde la rama base (no del PR)	2026-12-18T19:36:25.8482571Z Removing HTTP extra header
+grouped-only	Post Script desde la rama base (no del PR)	2026-12-18T19:36:25.8488365Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+grouped-only	Post Script desde la rama base (no del PR)	2026-12-18T19:36:25.8525567Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+grouped-only	Post Script desde la rama base (no del PR)	2026-12-18T19:36:25.8808323Z Removing includeIf entries pointing to credentials config files
+grouped-only	Post Script desde la rama base (no del PR)	2026-12-18T19:36:25.8813535Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+grouped-only	Post Script desde la rama base (no del PR)	2026-12-18T19:36:25.8846979Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+grouped-only	Complete job	﻿2026-12-18T19:36:25.9229792Z Cleaning up orphan processes
