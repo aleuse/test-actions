@@ -1,0 +1,89 @@
+# D-04 · guarda diaria de PR integradores (fase 2): <= 2 corridas completas del CI por PR integrador en 24 h; la 3.ª exige `ci:force` de L.
+# APAGADO: sin la variable INTEGRATOR_QUOTA=on el job se omite (un job omitido por `if` no factura). Aplica a PR de rama agent/* o con etiqueta `integrator`.
+# Mecanismo: tras un evento que arranca el CI, cuenta las corridas del CI de esa rama en la ventana; si ya hay QUOTA y no hay ci:force valido, CANCELA la
+# corrida candidata (residuo medido en la simulacion: ~1 min por job arrancado antes de cancelar) y deja el job en rojo. Con `ci:force` (etiqueta de L):
+# relanza la corrida cancelada, deja un comentario de registro y consume la etiqueta. Variante sin residuo: ci-plan.sh con QUOTA_BLOCK (ver README D-04).
+# `actions/checkout` fijado por SHA completo (workflow con token de escritura).
+# pull_request_target: usa la version de la rama base (un agente no puede editarla en su rama). Sin checkout del PR. Idéntico en api/os/front (prueba de hash).
+# Variables: INTEGRATOR_QUOTA (on/off) · QUOTA_WORKFLOW (defecto ci.yml) · FORCE_LABELERS (logins de L) · QUOTA / WINDOW_H opcionales.
+name: integrator-quota
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review, labeled]
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+  actions: write
+concurrency:
+  group: integrator-quota-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+jobs:
+  integrator-quota:
+    name: integrator-quota
+    if: vars.INTEGRATOR_QUOTA == 'on' && (startsWith(github.event.pull_request.head.ref, 'agent/') || contains(github.event.pull_request.labels.*.name, 'integrator'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Script desde la rama base (no del PR)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Cuota
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ACTION: ${{ github.event.action }}
+          LABEL: ${{ github.event.label.name }}
+          ACTOR: ${{ github.actor }}
+          FORCE_LABELERS: ${{ vars.FORCE_LABELERS }}
+          QUOTA: ${{ vars.QUOTA }}
+          WINDOW_H: ${{ vars.WINDOW_H }}
+          WF: ${{ vars.QUOTA_WORKFLOW || 'ci.yml' }}
+        run: |
+          set -euo pipefail
+          [ -n "${QUOTA:-}" ] || unset QUOTA; [ -n "${WINDOW_H:-}" ] || unset WINDOW_H
+          read -r COMMITS CREATED_AT LABELS < <(gh api "repos/$REPO/pulls/$PR" --jq '[.commits, .created_at, ([.labels[].name] | tojson)] | @tsv')
+          SINCE=$(jq -nr --argjson h "${WINDOW_H:-24}" 'now - ($h * 3600) | strftime("%Y-%m-%dT%H:%M:%SZ")')
+          runs() { gh api "repos/$REPO/actions/workflows/$WF/runs?event=pull_request&branch=$HEAD_REF&created=%3E%3D$SINCE&per_page=100" \
+                     --jq '[.workflow_runs[] | {id, created_at, status, conclusion, head_sha, run_attempt}]'; }
+          # el CI arranca a la vez que esta guarda: espera (hasta ~60 s) a que aparezca la corrida candidata de este head
+          case "$ACTION" in opened | reopened | synchronize | ready_for_review)
+            for _ in 1 2 3 4 5 6; do RUNS=$(runs); jq -e --arg h "$HEAD_SHA" 'any(.[]; .head_sha == $h)' <<<"$RUNS" >/dev/null && break; sleep 10; done ;;
+          *) RUNS=$(runs) ;; esac
+          EVENTS=[]
+          if [ -n "${FORCE_LABELERS:-}" ]; then
+            EVENTS=$(gh api --paginate "repos/$REPO/issues/$PR/events" --jq '.[] | select(.event=="labeled" or .event=="unlabeled") | {event, label: .label.name, actor: .actor.login, created_at}' | jq -cs .) || EVENTS=[]
+          fi
+          export COMMITS CREATED_AT LABELS RUNS EVENTS
+          GITHUB_OUTPUT=/dev/stdout bash .github/scripts/integrator-quota.sh | tee "$RUNNER_TEMP/q" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/q"
+          get() { sed -n "s/^$1=//p" "$RUNNER_TEMP/q"; }
+          used=$(get used); action=$(get action)
+          case "$action" in
+            cancel) # solo la corrida candidata de este head que siga viva
+              ids=$(jq -r --arg h "$HEAD_SHA" '.[] | select(.head_sha == $h and .status != "completed") | .id' <<<"$RUNS")
+              for id in $ids; do
+                gh api -X POST "repos/$REPO/actions/runs/$id/cancel" >/dev/null || true
+              done
+              # sin corrida candidata (p. ej. ready_for_review en api, cuyo ci.yml no arranca con ese evento) no hay gasto que frenar: aviso, no rojo
+              if [ -z "$ids" ]; then echo "::warning::cuota de integrador agotada ($used/${QUOTA:-2}) pero este evento no arranco CI: nada que cancelar"; exit 0; fi
+              echo "::error::cuota de integrador agotada ($used/${QUOTA:-2} corridas en ${WINDOW_H:-24} h): L debe poner ci:force para una corrida mas"
+              exit 1 ;;
+            rerun)  # `ci:force` recien puesta: relanza la ultima corrida cancelada de este head
+              id=$(jq -r --arg h "$HEAD_SHA" '[.[] | select(.head_sha == $h and .conclusion == "cancelled")] | sort_by(.created_at) | last | .id // empty' <<<"$RUNS")
+              [ -z "$id" ] || gh api -X POST "repos/$REPO/actions/runs/$id/rerun" >/dev/null
+              gh api -X DELETE "repos/$REPO/issues/$PR/labels/ci:force" >/dev/null || true
+              gh api -X POST "repos/$REPO/issues/$PR/comments" -f body="ci:force usado por $ACTOR el $(date -u +%FT%TZ): corrida extra sobre $HEAD_SHA (cuota $used/${QUOTA:-2} en ${WINDOW_H:-24} h)." >/dev/null ;;
+            unlabel) # `ci:force` puesta con cuota libre: no hace falta; se retira para que no quede como autorizacion latente
+              gh api -X DELETE "repos/$REPO/issues/$PR/labels/ci:force" >/dev/null || true
+              gh api -X POST "repos/$REPO/issues/$PR/comments" -f body="ci:force retirada: la cuota no estaba agotada ($used/${QUOTA:-2} en ${WINDOW_H:-24} h). Se vuelve a poner solo cuando haga falta una corrida extra." >/dev/null ;;
+            consume)
+              gh api -X DELETE "repos/$REPO/issues/$PR/labels/ci:force" >/dev/null || true
+              gh api -X POST "repos/$REPO/issues/$PR/comments" -f body="ci:force consumido por $ACTOR el $(date -u +%FT%TZ): corrida extra sobre $HEAD_SHA (cuota $used/${QUOTA:-2} en ${WINDOW_H:-24} h)." >/dev/null ;;
+          esac

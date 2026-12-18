@@ -21,6 +21,10 @@ jobs:
       - uses: actions/checkout@v7
       - name: Fail when the pilot asks for a red head
         run: test ! -e pilot/FAIL
+      - name: Intermittent failure on the first attempt only, shard 1 (T-08 test)
+        run: test ! -e pilot/FLAKY || [ "${{ matrix.n }}" != 1 ] || [ "$GITHUB_RUN_ATTEMPT" -gt 1 ]
+      - name: Deterministic failure, shard 2 only (T-08 test)
+        run: test ! -e pilot/FAIL2 || [ "${{ matrix.n }}" != 2 ]
   RSpec:
     name: RSpec
     needs: shard

@@ -1,0 +1,52 @@
+# T-08 · clasificador de rojos (no bloqueante). Se dispara al terminar CI en develop y solo LEE:
+# baja los jobs de cada intento del mismo sha (gh api, GET) y clasifica determinista / intermitente.
+# Nunca reejecuta, nunca escribe en el repo, nunca es check requerido.
+# INERTE POR DEFECTO: solo corre si la variable de repo CI_RED_CLASSIFIER vale 'on' (la pone el dueño).
+# Activacion y prueba en sandbox: ver state/devx-17dic/tanda-fase2/T-08/README.md
+name: Clasificador de rojos (T-08)
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  classify:
+    if: ${{ vars.CI_RED_CLASSIFIER == 'on' && github.event.workflow_run.conclusion == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      LAST_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: ci/red-classifier
+      - name: Bajar jobs de cada intento (solo lectura)
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/rojos"
+          : > "$RUNNER_TEMP/rojos/jobs.jsonl"
+          for a in $(seq 1 "$LAST_ATTEMPT"); do
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/attempts/${a}/jobs" \
+              --jq ".jobs[] | {run_attempt: ${a}, name, conclusion}" >> "$RUNNER_TEMP/rojos/jobs.jsonl"
+          done
+          jq -s '{jobs: .}' "$RUNNER_TEMP/rojos/jobs.jsonl" > "$RUNNER_TEMP/rojos/jobs.json"
+      - name: Clasificar
+        run: |
+          set -euo pipefail
+          python3 ci/red-classifier/clasifica.py jobs "$RUNNER_TEMP/rojos/jobs.json" > "$RUNNER_TEMP/rojos/veredicto.json"
+          {
+            echo "## Clasificacion de rojos (run ${RUN_ID}, intentos ${LAST_ATTEMPT})"
+            echo '```json'
+            cat "$RUNNER_TEMP/rojos/veredicto.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          # SANDBOX: el log tambien lleva el veredicto (el resumen no se puede leer por API)
+          echo "veredicto-json"; cat "$RUNNER_TEMP/rojos/veredicto.json"; echo; echo "jobs-json"; cat "$RUNNER_TEMP/rojos/jobs.json"

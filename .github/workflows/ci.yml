@@ -20,6 +20,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      statuses: read
     outputs:
       run: ${{ steps.plan.outputs.run }}
       reason: ${{ steps.plan.outputs.reason }}
@@ -36,6 +37,14 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
         run: bash .github/scripts/ci-trigger.sh live
+      - name: Is this tree already tested in its PR? (D-05)
+        id: tested
+        if: github.event_name == 'push' && vars.TREE_SKIP == 'on'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: echo "tested=$(bash .github/scripts/ci-tree-status.sh tested)" >> "$GITHUB_OUTPUT"
       - name: Decide
         id: plan
         env:
@@ -51,6 +60,8 @@ jobs:
           LIVE_LABELS: ${{ steps.live.outputs.labels }}
           CI_GATING: ${{ vars.CI_GATING }}
           CI_GATING_HUMANS: ${{ vars.CI_GATING_HUMANS }}
+          TREE_SKIP: ${{ vars.TREE_SKIP }}
+          TESTED: ${{ steps.tested.outputs.tested }}
         run: bash .github/scripts/ci-plan.sh
   test:
     needs: plan
@@ -58,6 +69,15 @@ jobs:
     uses: ./.github/workflows/rspec.yml
     with:
       plan_run: ${{ needs.plan.outputs.run }}
+  # D-05 (sandbox): en un push a main la «suite» solo corre si el plan decide run=true (TREE_SKIP=on y arbol ya probado => se omite).
+  suite:
+    name: suite
+    needs: plan
+    if: github.event_name == 'push' && needs.plan.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "suite completa sobre ${{ github.sha }}" && sleep 5
   ci-gate:
     name: ci-gate
     needs: [plan, test]
@@ -100,6 +120,12 @@ jobs:
         env:
           PR: ${{ github.event.pull_request.number }}
         run: gh api -X DELETE "repos/$REPO/issues/$PR/labels/ci%3Arun" >/dev/null || echo "::warning::ci:run label not consumed"
+      - name: Publish the tested tree (D-05)
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.plan.outputs.run == 'true' && steps.verdict.outputs.state == 'success' }}
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          MERGE_SHA: ${{ github.sha }}
+        run: bash .github/scripts/ci-tree-status.sh publish || echo "::warning::tested-tree not published (read-only token?)"
       - name: Fail when the verdict is red
         if: steps.verdict.outputs.state != 'success'
         env:

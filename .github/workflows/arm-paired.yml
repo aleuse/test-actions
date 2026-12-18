@@ -1,0 +1,44 @@
+name: ARM paired (sandbox)
+
+# D-14 · arnés pareado x64/arm64 en el SANDBOX PÚBLICO (minutos gratis). Es el arnés de agent/ci-fase2-d-14-api (arm-paired-run.sh + arm-paired-report.py,
+# sin cambios) con un workflow de PRUEBA representativo en lugar de la suite real: 3 «shards» (CPU+memoria+compresión, Python) y un job `lint`
+# (setup-ruby + carga Ruby), con veredicto determinista (el checksum debe coincidir con bench/expected*.txt en ambas arquitecturas).
+# Solo corre si vars.ARM_PAIRED == 'on' y el repo es público (igual que el original).
+run-name: paired ${{ inputs.runner_arch }}
+on:
+  workflow_dispatch:
+    inputs:
+      runner_arch:
+        description: Arquitectura del runner
+        type: choice
+        options: [x64, arm64]
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: arm-paired-${{ github.run_id }}
+  cancel-in-progress: false
+jobs:
+  shard:
+    name: RSpec shard ${{ matrix.n }}
+    if: vars.ARM_PAIRED == 'on' && github.event.repository.private == false
+    runs-on: ${{ inputs.runner_arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 bench/work.py ${{ matrix.n }}
+  lint:
+    name: lint
+    if: vars.ARM_PAIRED == 'on' && github.event.repository.private == false
+    runs-on: ${{ inputs.runner_arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - run: ruby bench/work.rb
