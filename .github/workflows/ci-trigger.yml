@@ -9,9 +9,11 @@ name: CI trigger
 # lee el estado vivo del PR (etiqueta `ci:run`, borrador) y corre el CI completo; el agregador (ci-gate / ci-summary) consume la etiqueta.
 # Por qué NO `workflow_dispatch`: los checks de un run `workflow_dispatch` no satisfacen un check requerido (doc de GitHub, «Troubleshooting
 # required status checks»), así que el `ci-gate` rojo del run `pull_request` seguiría bloqueando el PR para siempre.
-# Falla segura: si el re-run no se puede pedir, un PR que acaba de pasar a «listo» vuelve a borrador (los borradores no se fusionan); una
-# etiqueta `ci:run` sin consumir deja `ci-gate` en el rojo anterior. Nunca produce un verde.
-# Permisos mínimos: actions: write (re-run), pull-requests: write (etiqueta y volver a borrador), contents: read (scripts del head).
+# Falla segura: NO se puede devolver el PR a borrador con GITHUB_TOKEN (`gh pr ready --undo` -> convertPullRequestToDraft 403, probado en sandbox). El fail-safe
+# real es que con el gating encendido el borrador sale ROJO por defecto (ci-tree-status.sh, `CI_GATING_DRAFT_RED` != off): si este job falla o no corre,
+# `ci-gate` queda en rojo y el PR no es fusionable; una etiqueta `ci:run` sin consumir deja `ci-gate` en el rojo anterior. Nunca produce un verde.
+# El script aborta si el head vivo ya no es el del evento (N1), tolera dos disparos casi simultáneos (N2) y espera hasta 30 min a un run en curso (N3).
+# Permisos mínimos: actions: write (re-run), pull-requests: write (etiqueta), contents: read (scripts del head).
 # NO usa pull_request_target ni ejecuta código del PR con secretos; PR de fork/Dependabot: no aplica (la guarda del `if`).
 # Código: .github/scripts/ci-trigger.sh (pruebas: ci-trigger.test.sh).
 on:
@@ -38,7 +40,7 @@ jobs:
       && (startsWith(github.event.pull_request.head.ref, 'agent/') || vars.CI_GATING_HUMANS == 'on')
       && (github.event.action == 'ready_for_review' || (github.event.action == 'labeled' && github.event.label.name == 'ci:run'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 35
     permissions:
       actions: write
       pull-requests: write
@@ -67,9 +69,3 @@ jobs:
           CI_GATING: ${{ vars.CI_GATING }}
           CI_GATING_HUMANS: ${{ vars.CI_GATING_HUMANS }}
         run: bash .github/scripts/ci-trigger.sh run
-
-      # Fail-safe: si el re-run no salió (o falló antes, p. ej. el checkout), el PR que acaba de pasar a «listo» no puede quedar
-      # fusionable con el `ci-gate` verde de borrador: vuelve a borrador (los borradores no se fusionan). Pasarlo a «listo» reintenta.
-      - name: Back to draft when the re-run could not be requested
-        if: ${{ failure() && github.event.action == 'ready_for_review' }}
-        run: gh pr ready "$PR" --undo --repo "$REPO" || echo "::warning::could not convert the PR back to draft"

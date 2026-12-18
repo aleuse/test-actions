@@ -37,9 +37,13 @@ if [ "${PR_USER:-}" != 'dependabot[bot]' ]; then
   case "${HEAD_REF:-}" in agent/*) gated=true ;; *) [ "${CI_GATING_HUMANS:-}" = on ] && gated=true ;; esac
 fi
 # Re-run pedido por ci-trigger.yml: estado vivo manda sobre el payload viejo. Solo se fuerza la CORRIDA (nunca un verde) y solo con datos vivos
-# válidos (LIVE_DRAFT exactamente `false` y ci:run en LIVE_LABELS); sin dato vivo o ilegible cae a la decisión del payload.
+# válidos (LIVE_DRAFT exactamente `false` y ci:run en LIVE_LABELS); sin dato vivo o ilegible cae a la decisión del payload (salvo payload=borrador: B1).
 if [ "${RERUN:-}" = true ] && $gated && [ "${LIVE_DRAFT:-}" = false ] &&
   jq -e --arg l "$GATE_LABEL" 'index($l) != null' <<<"${LIVE_LABELS:-[]}" >/dev/null 2>&1; then out true rerun-label true; exit 0; fi
+# B1 (revisión independiente): con RERUN y gating, JAMÁS verde por `draft` salvo LIVE_DRAFT=true confirmado. Si el payload (viejo) dice borrador pero el
+# dato vivo falta, es ilegible o dice «listo» sin ci:run (p. ej. alguien pulsa «Re-run» sobre el run de borrador de un PR ya listo), el motivo pasa a
+# `no-label`: el veredicto es rojo (salvo que el head ya tenga CI verde real). Fail-closed.
+if [ "${RERUN:-}" = true ] && $gated && [ "${DRAFT:-}" = true ] && [ "${LIVE_DRAFT:-}" != true ]; then out false no-label false; exit 0; fi
 # `labeled` solo cuenta si es ci:run en una PR bajo gating (en cualquier otro caso es no-op, también en borrador y de dependabot/humano:
 # ya corren en synchronize, y cada etiqueta que ponga una automatización no debe costar un CI).
 if [ "$ac" = labeled ] && ! { [ "${LABEL:-}" = "$GATE_LABEL" ] && $gated && $has_label; }; then out false other-label false; exit 0; fi
