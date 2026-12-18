@@ -1,0 +1,13 @@
+{
+  "name": "sandbox-dependabot-front",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "clsx": "2.0.0",
+    "tailwind-merge": "2.0.0",
+    "lucide-react": "0.300.0"
+  },
+  "devDependencies": {
+    "vitest": "1.0.0"
+  }
+}
