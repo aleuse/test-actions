@@ -16,7 +16,8 @@ permissions:
 
 jobs:
   classify:
-    if: ${{ vars.CI_RED_CLASSIFIER == 'on' && github.event.workflow_run.conclusion == 'failure' }}
+    # PROPUESTA T-08 (hallazgo del sandbox): tambien cuando el CI termina VERDE tras un re-run (run_attempt > 1), para poder clasificar rojos intermitentes puros
+    if: ${{ vars.CI_RED_CLASSIFIER == 'on' && (github.event.workflow_run.conclusion == 'failure' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.run_attempt > 1)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     continue-on-error: true

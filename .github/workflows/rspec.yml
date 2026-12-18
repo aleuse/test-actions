@@ -15,6 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     strategy:
+      fail-fast: false # sandbox T-08: con fail-fast un shard rojo cancela al otro y el clasificador ve «cancelled» en vez de rojo
       matrix:
         n: [1, 2]
     steps:
