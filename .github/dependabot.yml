@@ -1,0 +1,24 @@
+version: 2
+updates:
+- package-ecosystem: bundler
+  directory: "/"
+  schedule:
+    interval: weekly
+  # D-07 (CI cost): few PRs, no automatic rebase (each rebase re-runs the whole CI).
+  rebase-strategy: disabled
+  open-pull-requests-limit: 3
+  groups:
+    bundler-minor-patch:
+      update-types:
+      - minor
+      - patch
+- package-ecosystem: github-actions
+  directory: "/"
+  schedule:
+    interval: weekly
+  rebase-strategy: disabled
+  open-pull-requests-limit: 3
+  groups:
+    github-actions:
+      patterns:
+      - "*"
