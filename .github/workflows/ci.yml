@@ -32,7 +32,7 @@ jobs:
         id: live
         if: github.event_name == 'pull_request' && github.run_attempt > 1 && vars.CI_GATING == 'on'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: token-invalido-para-simular-fallo-del-GET-vivo
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
         run: bash .github/scripts/ci-trigger.sh live
