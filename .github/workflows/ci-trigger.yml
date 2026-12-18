@@ -42,7 +42,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     permissions:
-      actions: write
       pull-requests: write
       contents: read
     env:
