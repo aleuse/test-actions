@@ -1,0 +1,48 @@
+# D-03 · check requerido `grouped-only` (fase 2). APAGADO: sin la variable GROUPED_ONLY=on el job se omite (un job omitido por `if` cuenta como pasado
+# y no factura). Con GROUPED_ONLY=on: PR cuya rama es agent/* sin etiqueta `group` (puesta por L) => rojo; el resto => verde.
+# `actions/checkout` fijado por SHA completo (workflow con token de escritura).
+# pull_request_target a proposito: corre la version de ESTE archivo en la rama base, no la del PR (un agente no puede editarlo en su rama para
+# aprobarse). No hace checkout del PR: solo lee la API. Variables opcionales: GROUP_LABELERS (logins de L, coma) y GROUP_LABEL (defecto group).
+# Idéntico en api/os/front (devx/tools/ci/grouped-only.yml; prueba de hash). No usar en gateway/agents (D-12: costo fijo > ahorro).
+name: zz-C-sin-concurrency
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, labeled, unlabeled, ready_for_review, converted_to_draft]
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+jobs:
+  grouped-only:
+    name: grouped-only
+    if: vars.GROUPED_ONLY == 'on' && startsWith(github.event.pull_request.head.ref, 'agent/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Script desde la rama base (no del PR)
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Veredicto
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          GROUP_LABELERS: ${{ vars.GROUP_LABELERS }}
+          GROUP_LABEL: ${{ vars.GROUP_LABEL }}
+        run: |
+          set -euo pipefail
+          # etiquetas actuales (no las del evento: pueden estar rezagadas) y, si hay lista de L, quien puso la etiqueta
+          LABELS=$(gh api "repos/$REPO/issues/$PR" --jq '[.labels[].name]')
+          EVENTS=[]
+          if [ -n "${GROUP_LABELERS:-}" ]; then
+            EVENTS=$(gh api --paginate "repos/$REPO/issues/$PR/events" --jq '.[] | select(.event=="labeled" or .event=="unlabeled") | {event, label: .label.name, actor: .actor.login, created_at}' | jq -cs .) \
+              || EVENTS=[]
+          fi
+          export LABELS EVENTS
+          GITHUB_OUTPUT=/dev/stdout bash .github/scripts/grouped-only.sh | tee -a "$GITHUB_STEP_SUMMARY" > "$RUNNER_TEMP/out"
+          cat "$RUNNER_TEMP/out"
+          grep -q '^state=success' "$RUNNER_TEMP/out"
