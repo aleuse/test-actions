@@ -6,7 +6,7 @@
 # Idéntico en api/os/front (devx/tools/ci/grouped-only.yml; prueba de hash). No usar en gateway/agents (D-12: costo fijo > ahorro).
 name: grouped-only
 on:
-  pull_request: # SANDBOX: pull_request_target da startup_failure en este repo (ver SANDBOX-TANDA-2.md); se prueba la logica con pull_request
+  pull_request_target:
     types: [opened, reopened, synchronize, labeled, unlabeled, ready_for_review, converted_to_draft]
 permissions:
   contents: read
@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 3
     steps:
       - name: Script desde la rama base (no del PR)
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           sparse-checkout: .github/scripts

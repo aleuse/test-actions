@@ -1,9 +1,0 @@
-name: v6
-on:
-  pull_request_target:
-    types: [opened, synchronize]
-jobs:
-  j:
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo ok

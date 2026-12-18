@@ -1,0 +1,26 @@
+# SANDBOX ONLY (no canonico): segunda identidad = github-actions[bot]. Pone/quita una etiqueta con el GITHUB_TOKEN del repo,
+# de modo que el actor del evento `labeled` sea `github-actions[bot]` y no `aleuse`. (Los eventos creados con GITHUB_TOKEN no disparan workflows.)
+name: label-as-bot
+on:
+  workflow_dispatch:
+    inputs:
+      pr: { description: "numero de PR", required: true }
+      label: { description: "etiqueta", required: true }
+      op: { description: "add|remove", required: true }
+permissions:
+  issues: write
+  pull-requests: write
+jobs:
+  l:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+          LABEL: ${{ inputs.label }}
+          OP: ${{ inputs.op }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ "$OP" = add ]; then gh api -X POST "repos/$REPO/issues/$PR/labels" -f "labels[]=$LABEL"
+          else gh api -X DELETE "repos/$REPO/issues/$PR/labels/$(jq -rn --arg l "$LABEL" '$l|@uri')"; fi

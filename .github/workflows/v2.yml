@@ -1,9 +1,0 @@
-name: v2
-on:
-  pull_request_target:
-    branches: [main]
-jobs:
-  j:
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo ok
