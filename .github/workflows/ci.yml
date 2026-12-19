@@ -1,0 +1,26 @@
+name: CI
+# CI sintetico que crea rojos a demanda segun flags/: fail-always-N (siempre) y fail-once-N (solo en el intento 1)
+on:
+  push:
+    branches: ["exp/k/**"]
+permissions:
+  contents: read
+jobs:
+  shard:
+    name: shard ${{ matrix.n }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+        with: { sparse-checkout: flags }
+      - env:
+          N: ${{ matrix.n }}
+          ATT: ${{ github.run_attempt }}
+        run: |
+          echo "shard $N intento $ATT"
+          if [ -f "flags/fail-always-$N" ]; then echo "::error::rojo determinista"; exit 1; fi
+          if [ -f "flags/fail-once-$N" ] && [ "$ATT" = 1 ]; then echo "::error::rojo intermitente (intento 1)"; exit 1; fi
+          echo ok
