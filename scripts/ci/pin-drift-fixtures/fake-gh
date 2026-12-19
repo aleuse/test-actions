@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Doble de `gh` para scripts/ci/test_pin_drift.py (API de terceros: se prueba el CONTRATO de las rutas que usa pin_drift.py, ver docs/ci.md T-13).
+# gh api [-H ...] <ruta>  -> imprime el fichero $FAKE_GH_DIR/<ruta con / ? = reemplazados por _>; falta -> rc 1 (404).
+# gh pr list --head B     -> $FAKE_GH_DIR/prlist_B (o []).   gh pr create ... -> registra y imprime una URL.   Todo se anota en calls.log.
+set -u
+D=${FAKE_GH_DIR:?}
+echo "gh $*" >> "$D/calls.log"
+case "${1:-}" in
+  api)
+    shift; path=""
+    while [ $# -gt 0 ]; do case "$1" in -H|--header|--jq|-q|--method|-X) [ "$1" = -X ] || [ "$1" = --method ] && { echo "METODO NO GET" >> "$D/calls.log"; }; shift 2 ;; --paginate) shift ;; *) path=$1; shift ;; esac; done
+    f="$D/$(printf '%s' "$path" | tr '/?=' '___')"
+    [ -f "$f" ] && { cat "$f"; exit 0; }
+    echo "gh: Not Found (HTTP 404): $path" >&2; exit 1 ;;
+  pr)
+    case "${2:-}" in
+      list) b=""; st=open; shift 2; while [ $# -gt 0 ]; do [ "$1" = --head ] && b=$2; [ "$1" = --state ] && st=$2; shift; done; bf=$(printf "%s" "$b" | tr "/" "_"); pf="$D/prlist_$bf"; [ "$st" = closed ] && pf="$D/prclosed_$bf"; [ -f "$pf" ] && cat "$pf" || echo '[]' ;;
+      create) if [ -f "$D/fail_pr_create" ]; then echo "gh: HTTP 403: GitHub Actions is not permitted to create or approve pull requests" >&2; exit 1; fi; echo "pr create OK $*" >> "$D/calls.log"; echo "https://github.com/sandbox/os/pull/1" ;;
+      *) exit 2 ;;
+    esac ;;
+  *) exit 2 ;;
+esac

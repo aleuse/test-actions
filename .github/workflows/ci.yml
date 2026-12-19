@@ -1,0 +1,592 @@
+name: CI
+on:
+  pull_request: 
+  push:
+    branches:
+    - develop*
+    - main
+  workflow_dispatch:
+    inputs:
+      runner_arch:
+        description: 'Arquitectura de los jobs de pruebas: vacío (variable CI_ARM),
+          x64 o arm64. Con valor no se despliega'
+        type: string
+        default: ''
+      run_migrations:
+        description: 'Deploy a staging tras el CI: correr aios-db-admin migrate antes
+          de los servicios'
+        type: boolean
+        default: true
+      deploy_aios_api:
+        description: 'Deploy a staging: desplegar tambien aios-api (POST /v1/runs
+          manual; requiere el servicio en Terraform)'
+        type: boolean
+        default: false
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}-${{ github.run_attempt }}"
+  cancel-in-progress: "${{ github.event_name == 'pull_request' }}"
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  RUST_VERSION: 1.99.1
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: '0'
+  RUST_BACKTRACE: '1'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: read
+    outputs:
+      code: "${{ steps.filter.outputs.code }}"
+      deploy: "${{ steps.filter.outputs.deploy }}"
+      deploy_prod: "${{ steps.filter.outputs.deploy_prod }}"
+      trusted: "${{ steps.filter.outputs.trusted }}"
+      run_ci: "${{ steps.derive.outputs.run_ci }}"
+      run_heavy: "${{ steps.derive.outputs.run_heavy }}"
+      plan_run: "${{ steps.plan.outputs.run }}"
+      plan_reason: "${{ steps.plan.outputs.reason }}"
+      consume: "${{ steps.plan.outputs.consume }}"
+      arm: "${{ steps.arch.outputs.arm }}"
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        fetch-depth: 2
+        persist-credentials: false
+    - name: Read pins (auto-deploy switch, ci/pins.env)
+      id: pins
+      run: bash scripts/ci/read-pins.sh ci/pins.env
+    - name: Filter paths and decide deploy
+      id: filter
+      env:
+        EVENT: "${{ github.event_name }}"
+        REF: "${{ github.ref }}"
+        BEFORE: "${{ github.event.before }}"
+        AUTO_DEPLOY: "${{ steps.pins.outputs.auto_deploy }}"
+        PR_HEAD_REPO: "${{ github.event.pull_request.head.repo.full_name }}"
+        THIS_REPO: "${{ github.repository }}"
+        RUNNER_ARCH_INPUT: "${{ inputs.runner_arch }}"
+      run: |
+        set -euo pipefail
+        code=true
+        base=""
+        case "$EVENT" in
+          pull_request) base=$(git rev-parse HEAD^1) ;; # el checkout de un PR es el merge commit; HEAD^1 = tip de la base
+          push) base="$BEFORE" ;;
+        esac
+        if [ -n "$base" ] && ! [[ "$base" =~ ^0+$ ]]; then
+          git fetch --no-tags --depth=1 origin "$base" 2>/dev/null || true
+          if git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            # --no-renames: un renombrado de src/a.rs a docs/a.md debe listar TAMBIEN la ruta vieja (si no, parece solo-docs).
+            files=$(git diff --no-renames --name-only "$base" HEAD)
+            echo "$files"
+            # D-08: solo-docs = docs puros que ningun test lee (.github/scripts/ci-paths.sh, con pruebas). Lista vacia => code=true.
+            code=$(printf '%s\n' "$files" | bash .github/scripts/ci-paths.sh | sed 's/^code=//')
+          fi
+        fi
+        deploy=false
+        # Staging: develop y ramas develop*. El push despliega por defecto (encendido); AIOS_AUTO_DEPLOY=false en
+        # ci/pins.env es el kill switch. workflow_dispatch no depende del switch (el job deploy-staging tambien exige develop*).
+        if [ "$EVENT" = workflow_dispatch ]; then
+          code=true
+          # D-14: una corrida con runner_arch explícito es de pruebas (arnés pareado): nunca despliega.
+          [ -n "${RUNNER_ARCH_INPUT:-}" ] || case "$REF" in refs/heads/develop*) deploy=true ;; esac
+        elif [ "$EVENT" = push ] && [ "$AUTO_DEPLOY" != false ]; then
+          case "$REF" in refs/heads/develop*) deploy=true ;; esac
+        fi
+        # Produccion: solo push a main. Lo decide ademas la guarda PROD_DEPLOY_ENABLED de deploy-production.yml.
+        deploy_prod=false
+        if [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; then deploy_prod=true; fi
+        # trusted: el job puede usar el token privado de los repos hermanos. Un PR desde un fork no lo recibe: esos jobs se
+        # saltan (docs/ci.md).
+        trusted=true
+        if [ "$EVENT" = pull_request ] && [ "$PR_HEAD_REPO" != "$THIS_REPO" ]; then trusted=false; fi
+        {
+          echo "code=$code"
+          echo "deploy=$deploy"
+          echo "deploy_prod=$deploy_prod"
+          echo "trusted=$trusted"
+        } >> "$GITHUB_OUTPUT"
+        echo "code=$code deploy=$deploy deploy_prod=$deploy_prod trusted=$trusted"
+    - name: Is this tree already tested in its PR?
+      id: tested
+      if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/develop')
+        && vars.TREE_SKIP == 'on'
+      env:
+        GH_TOKEN: "${{ github.token }}"
+        REPO: "${{ github.repository }}"
+        SHA: "${{ github.sha }}"
+      run: echo "tested=$(bash .github/scripts/ci-tree-status.sh tested)" >> "$GITHUB_OUTPUT"
+    - name: Live PR state (re-run requested by ci-trigger.yml)
+      id: live
+      if: github.event_name == 'pull_request' && github.run_attempt > 1 && vars.CI_GATING
+        == 'on'
+      env:
+        GH_TOKEN: "${{ github.token }}"
+        REPO: "${{ github.repository }}"
+        PR: "${{ github.event.pull_request.number }}"
+      run: bash .github/scripts/ci-trigger.sh live
+    - name: Decide whether the CI runs (gating)
+      id: plan
+      env:
+        EVENT_NAME: "${{ github.event_name }}"
+        ACTION: "${{ github.event.action }}"
+        DRAFT: "${{ github.event.pull_request.draft }}"
+        HEAD_REF: "${{ github.event.pull_request.head.ref }}"
+        PR_USER: "${{ github.event.pull_request.user.login }}"
+        LABEL: "${{ github.event.label.name }}"
+        LABELS: "${{ toJSON(github.event.pull_request.labels.*.name) }}"
+        RERUN: "${{ github.run_attempt > 1 && 'true' || '' }}"
+        LIVE_DRAFT: "${{ steps.live.outputs.draft }}"
+        LIVE_LABELS: "${{ steps.live.outputs.labels }}"
+        CI_GATING: "${{ vars.CI_GATING }}"
+        CI_GATING_HUMANS: "${{ vars.CI_GATING_HUMANS }}"
+        TREE_SKIP: "${{ startsWith(github.ref, 'refs/heads/develop') && vars.TREE_SKIP
+          || '' }}"
+        TESTED: "${{ steps.tested.outputs.tested }}"
+      run: bash .github/scripts/ci-plan.sh
+    - name: Derive run_ci / run_heavy
+      id: derive
+      env:
+        PLAN_RUN: "${{ steps.plan.outputs.run }}"
+        PLAN_REASON: "${{ steps.plan.outputs.reason }}"
+      run: |
+        set -euo pipefail
+        run_ci=false; run_heavy=false
+        if [ "$PLAN_RUN" = true ]; then run_ci=true; run_heavy=true
+        elif [ "$PLAN_REASON" = tested-tree ]; then run_ci=true; fi
+        echo "run_ci=$run_ci" >> "$GITHUB_OUTPUT"
+        echo "run_heavy=$run_heavy" >> "$GITHUB_OUTPUT"
+        echo "plan: run=$PLAN_RUN reason=$PLAN_REASON run_ci=$run_ci run_heavy=$run_heavy"
+    - name: Runner architecture (D-14)
+      id: arch
+      env:
+        RUNNER_ARCH_INPUT: "${{ inputs.runner_arch }}"
+        CI_ARM: "${{ vars.CI_ARM }}"
+      run: |
+        set -euo pipefail
+        arm=false
+        case "$RUNNER_ARCH_INPUT" in
+          arm64) arm=true ;;
+          x64) ;;
+          *) [ "$CI_ARM" = on ] && arm=true || true ;;
+        esac
+        echo "arm=$arm" >> "$GITHUB_OUTPUT"
+        echo "runner arm=$arm (runner_arch='$RUNNER_ARCH_INPUT' CI_ARM='$CI_ARM')"
+  lint:
+    needs: changes
+    if: needs.changes.outputs.run_heavy == 'true' && needs.changes.outputs.code ==
+      'true' && needs.changes.outputs.trusted == 'true' && vars.CI_FUSE_STATIC !=
+      'on'
+    runs-on: "${{ needs.changes.outputs.arm == 'true' && 'ubuntu-24.04-arm' || 'ubuntu-24.04'
+      }}"
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+    - name: Checkout (sintetico)
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: flags
+    - name: Paso de producto sustituido (lint)
+      env:
+        JOBKEY: lint
+      run: |-
+        echo "sintetico: $JOBKEY $SHARD"
+        if [ -f "flags/fail-$JOBKEY" ] || { [ -n "$SHARD" ] && [ -f "flags/fail-$JOBKEY-$SHARD" ]; }; then echo "::error::fallo inyectado en $JOBKEY $SHARD"; exit 1; fi
+  security:
+    needs: changes
+    if: needs.changes.outputs.run_ci == 'true' && vars.CI_FUSE_STATIC != 'on'
+    runs-on: "${{ needs.changes.outputs.arm == 'true' && 'ubuntu-24.04-arm' || 'ubuntu-24.04'
+      }}"
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      CARGO_AUDIT_VERSION: 0.23.0
+    steps:
+    - name: Checkout (sintetico)
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: flags
+    - name: Paso de producto sustituido (security)
+      env:
+        JOBKEY: security
+      run: |-
+        echo "sintetico: $JOBKEY $SHARD"
+        if [ -f "flags/fail-$JOBKEY" ] || { [ -n "$SHARD" ] && [ -f "flags/fail-$JOBKEY-$SHARD" ]; }; then echo "::error::fallo inyectado en $JOBKEY $SHARD"; exit 1; fi
+  static:
+    needs: changes
+    if: vars.CI_FUSE_STATIC == 'on' && needs.changes.outputs.run_ci == 'true'
+    runs-on: "${{ needs.changes.outputs.arm == 'true' && 'ubuntu-24.04-arm' || 'ubuntu-24.04'
+      }}"
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      CARGO_AUDIT_VERSION: 0.23.0
+      LINT: "${{ needs.changes.outputs.run_heavy == 'true' && needs.changes.outputs.code
+        == 'true' && needs.changes.outputs.trusted == 'true' }}"
+    steps:
+    - name: Checkout (sintetico)
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: flags
+    - name: Paso de producto sustituido (static)
+      env:
+        JOBKEY: static
+      run: |-
+        echo "sintetico: $JOBKEY $SHARD"
+        if [ -f "flags/fail-$JOBKEY" ] || { [ -n "$SHARD" ] && [ -f "flags/fail-$JOBKEY-$SHARD" ]; }; then echo "::error::fallo inyectado en $JOBKEY $SHARD"; exit 1; fi
+  test:
+    needs: changes
+    if: needs.changes.outputs.run_heavy == 'true' && needs.changes.outputs.code ==
+      'true' && needs.changes.outputs.trusted == 'true' && vars.CI_TEST_FROM_ARTIFACT
+      != 'on'
+    runs-on: "${{ needs.changes.outputs.arm == 'true' && 'ubuntu-24.04-arm' || 'ubuntu-24.04'
+      }}"
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+    - name: Checkout (sintetico)
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: flags
+    - name: Paso de producto sustituido (test)
+      env:
+        JOBKEY: test
+      run: |-
+        echo "sintetico: $JOBKEY $SHARD"
+        if [ -f "flags/fail-$JOBKEY" ] || { [ -n "$SHARD" ] && [ -f "flags/fail-$JOBKEY-$SHARD" ]; }; then echo "::error::fallo inyectado en $JOBKEY $SHARD"; exit 1; fi
+  test-from-artifact:
+    name: test
+    needs:
+    - changes
+    - build-tests
+    if: needs.changes.outputs.run_heavy == 'true' && needs.changes.outputs.code ==
+      'true' && needs.changes.outputs.trusted == 'true' && vars.CI_TEST_FROM_ARTIFACT
+      == 'on'
+    runs-on: "${{ needs.changes.outputs.arm == 'true' && 'ubuntu-24.04-arm' || 'ubuntu-24.04'
+      }}"
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+    - name: Checkout (sintetico)
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: flags
+    - name: Paso de producto sustituido (test-from-artifact)
+      env:
+        JOBKEY: test-from-artifact
+      run: |-
+        echo "sintetico: $JOBKEY $SHARD"
+        if [ -f "flags/fail-$JOBKEY" ] || { [ -n "$SHARD" ] && [ -f "flags/fail-$JOBKEY-$SHARD" ]; }; then echo "::error::fallo inyectado en $JOBKEY $SHARD"; exit 1; fi
+  build-tests:
+    needs: changes
+    if: needs.changes.outputs.run_heavy == 'true' && needs.changes.outputs.code ==
+      'true' && needs.changes.outputs.trusted == 'true'
+    runs-on: "${{ needs.changes.outputs.arm == 'true' && 'ubuntu-24.04-arm' || 'ubuntu-24.04'
+      }}"
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+    - name: Checkout (sintetico)
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: flags
+    - name: Paso de producto sustituido (build-tests)
+      env:
+        JOBKEY: build-tests
+      run: |-
+        echo "sintetico: $JOBKEY $SHARD"
+        if [ -f "flags/fail-$JOBKEY" ] || { [ -n "$SHARD" ] && [ -f "flags/fail-$JOBKEY-$SHARD" ]; }; then echo "::error::fallo inyectado en $JOBKEY $SHARD"; exit 1; fi
+  test-integration:
+    needs:
+    - changes
+    - build-tests
+    if: needs.changes.outputs.run_heavy == 'true' && needs.changes.outputs.code ==
+      'true' && needs.changes.outputs.trusted == 'true' && vars.CI_SHARDS6 != 'on'
+    runs-on: "${{ needs.changes.outputs.arm == 'true' && 'ubuntu-24.04-arm' || 'ubuntu-24.04'
+      }}"
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+        - 1
+        - 2
+        - 3
+        - 4
+        - 5
+        - 6
+        - 7
+        - 8
+    name: test-integration (shard ${{ matrix.shard }}/8)
+    permissions:
+      contents: read
+    env:
+      AIOS_PREBUILT: '1'
+      PG_PASSWORD: aios${{ github.run_id }}pg${{ github.run_attempt }}
+    steps:
+    - name: Checkout (sintetico)
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: flags
+    - name: Paso de producto sustituido (test-integration)
+      env:
+        JOBKEY: test-integration
+        SHARD: "${{ matrix.shard }}"
+      run: |-
+        echo "sintetico: $JOBKEY $SHARD"
+        if [ -f "flags/fail-$JOBKEY" ] || { [ -n "$SHARD" ] && [ -f "flags/fail-$JOBKEY-$SHARD" ]; }; then echo "::error::fallo inyectado en $JOBKEY $SHARD"; exit 1; fi
+  test-integration-6:
+    needs:
+    - changes
+    - build-tests
+    if: needs.changes.outputs.run_heavy == 'true' && needs.changes.outputs.code ==
+      'true' && needs.changes.outputs.trusted == 'true' && vars.CI_SHARDS6 == 'on'
+    runs-on: "${{ needs.changes.outputs.arm == 'true' && 'ubuntu-24.04-arm' || 'ubuntu-24.04'
+      }}"
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+        - 1
+        - 2
+        - 3
+        - 4
+        - 5
+        - 6
+    name: test-integration (shard ${{ matrix.shard }}/6)
+    permissions:
+      contents: read
+    env:
+      AIOS_PREBUILT: '1'
+      PG_PASSWORD: aios${{ github.run_id }}pg${{ github.run_attempt }}
+    steps:
+    - name: Checkout (sintetico)
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: flags
+    - name: Paso de producto sustituido (test-integration-6)
+      env:
+        JOBKEY: test-integration-6
+        SHARD: "${{ matrix.shard }}"
+      run: |-
+        echo "sintetico: $JOBKEY $SHARD"
+        if [ -f "flags/fail-$JOBKEY" ] || { [ -n "$SHARD" ] && [ -f "flags/fail-$JOBKEY-$SHARD" ]; }; then echo "::error::fallo inyectado en $JOBKEY $SHARD"; exit 1; fi
+  ratchet:
+    needs:
+    - changes
+    - test-integration
+    - test-integration-6
+    if: always() && needs.changes.outputs.run_heavy == 'true' && needs.changes.outputs.code
+      == 'true' && needs.changes.outputs.trusted == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+    - name: Checkout (sintetico)
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: flags
+    - name: Paso de producto sustituido (ratchet)
+      env:
+        JOBKEY: ratchet
+      run: |-
+        echo "sintetico: $JOBKEY $SHARD"
+        if [ -f "flags/fail-$JOBKEY" ] || { [ -n "$SHARD" ] && [ -f "flags/fail-$JOBKEY-$SHARD" ]; }; then echo "::error::fallo inyectado en $JOBKEY $SHARD"; exit 1; fi
+  migrations:
+    needs: changes
+    if: needs.changes.outputs.run_ci == 'true' && needs.changes.outputs.code == 'true'
+      && needs.changes.outputs.trusted == 'true'
+    runs-on: "${{ needs.changes.outputs.arm == 'true' && 'ubuntu-24.04-arm' || 'ubuntu-24.04'
+      }}"
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      PG_PASSWORD: aios${{ github.run_id }}pg${{ github.run_attempt }}
+    steps:
+    - name: Checkout (sintetico)
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: flags
+    - name: Paso de producto sustituido (migrations)
+      env:
+        JOBKEY: migrations
+      run: |-
+        echo "sintetico: $JOBKEY $SHARD"
+        if [ -f "flags/fail-$JOBKEY" ] || { [ -n "$SHARD" ] && [ -f "flags/fail-$JOBKEY-$SHARD" ]; }; then echo "::error::fallo inyectado en $JOBKEY $SHARD"; exit 1; fi
+  build:
+    needs: changes
+    if: needs.changes.outputs.run_ci == 'true' && needs.changes.outputs.code == 'true'
+      && needs.changes.outputs.trusted == 'true' && needs.changes.outputs.deploy !=
+      'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+    - name: Checkout (sintetico)
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: flags
+    - name: Paso de producto sustituido (build)
+      env:
+        JOBKEY: build
+      run: |-
+        echo "sintetico: $JOBKEY $SHARD"
+        if [ -f "flags/fail-$JOBKEY" ] || { [ -n "$SHARD" ] && [ -f "flags/fail-$JOBKEY-$SHARD" ]; }; then echo "::error::fallo inyectado en $JOBKEY $SHARD"; exit 1; fi
+  deploy-staging:
+    needs:
+    - changes
+    - lint
+    - security
+    - static
+    - test
+    - test-from-artifact
+    - build-tests
+    - test-integration
+    - test-integration-6
+    - migrations
+    if: "!failure() && !cancelled() && !contains(needs.*.result, 'cancelled') && needs.changes.outputs.code
+      == 'true' && needs.changes.outputs.run_ci == 'true' && needs.changes.outputs.deploy
+      == 'true' && startsWith(github.ref, 'refs/heads/develop')"
+    permissions:
+      id-token: write
+      contents: read
+    uses: "./.github/workflows/deploy-staging.yml"
+    with:
+      run_migrations: "${{ github.event_name != 'workflow_dispatch' || inputs.run_migrations
+        }}"
+      deploy_aios_api: "${{ github.event_name == 'workflow_dispatch' && inputs.deploy_aios_api
+        }}"
+    secrets:
+      AIOS_ENGINE_REPO_TOKEN: "${{ secrets.AIOS_ENGINE_REPO_TOKEN }}"
+  deploy-production:
+    needs:
+    - changes
+    - lint
+    - security
+    - static
+    - test
+    - test-from-artifact
+    - build-tests
+    - test-integration
+    - test-integration-6
+    - migrations
+    if: "!failure() && !cancelled() && !contains(needs.*.result, 'cancelled') && needs.changes.outputs.code
+      == 'true' && needs.changes.outputs.run_ci == 'true' && needs.changes.outputs.deploy_prod
+      == 'true' && github.ref == 'refs/heads/main'"
+    permissions:
+      id-token: write
+      contents: read
+    uses: "./.github/workflows/deploy-production.yml"
+    secrets:
+      AIOS_ENGINE_REPO_TOKEN: "${{ secrets.AIOS_ENGINE_REPO_TOKEN }}"
+  ci-summary:
+    name: ci-summary
+    needs:
+    - changes
+    - lint
+    - security
+    - static
+    - test
+    - test-from-artifact
+    - build-tests
+    - test-integration
+    - test-integration-6
+    - ratchet
+    - migrations
+    - build
+    - deploy-staging
+    - deploy-production
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: write
+      statuses: write
+    env:
+      GH_TOKEN: "${{ github.token }}"
+      REPO: "${{ github.repository }}"
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - name: State of the checks already on this head
+      id: head
+      if: needs.changes.outputs.plan_run == 'false' && github.event_name == 'pull_request'
+      env:
+        HEAD_SHA: "${{ github.event.pull_request.head.sha }}"
+        CI_CHECKS: lint,security,static,test,build-tests,ratchet,migrations,build,test-integration
+          (shard 1/8),test-integration (shard 2/8),test-integration (shard 3/8),test-integration
+          (shard 4/8),test-integration (shard 5/8),test-integration (shard 6/8),test-integration
+          (shard 7/8),test-integration (shard 8/8)
+        CI_ANCHOR: test,test-integration (shard 1/8),test-integration (shard 2/8),test-integration
+          (shard 3/8),test-integration (shard 4/8),test-integration (shard 5/8),test-integration
+          (shard 6/8),test-integration (shard 7/8),test-integration (shard 8/8)
+        CI_CHECKS_6: lint,security,static,test,build-tests,ratchet,migrations,build,test-integration
+          (shard 1/6),test-integration (shard 2/6),test-integration (shard 3/6),test-integration
+          (shard 4/6),test-integration (shard 5/6),test-integration (shard 6/6)
+        CI_ANCHOR_6: test,test-integration (shard 1/6),test-integration (shard 2/6),test-integration
+          (shard 3/6),test-integration (shard 4/6),test-integration (shard 5/6),test-integration
+          (shard 6/6)
+        SHARDS6: "${{ vars.CI_SHARDS6 }}"
+      run: |
+        if [ "${SHARDS6:-}" = on ]; then export CI_CHECKS="$CI_CHECKS_6" CI_ANCHOR="$CI_ANCHOR_6"; fi
+        echo "state=$(bash .github/scripts/ci-tree-status.sh head-state)" >> "$GITHUB_OUTPUT"
+    - name: Gating verdict
+      id: verdict
+      env:
+        PLAN_RESULT: "${{ needs.changes.result }}"
+        PLAN_RUN: "${{ needs.changes.outputs.plan_run }}"
+        PLAN_REASON: "${{ needs.changes.outputs.plan_reason }}"
+        NEEDS_RESULTS: "${{ join(needs.*.result, ' ') }}"
+        HEAD_STATE: "${{ steps.head.outputs.state }}"
+        CI_GATING: "${{ vars.CI_GATING }}"
+        DRAFT_RED: "${{ vars.CI_GATING_DRAFT_RED }}"
+      run: 'bash .github/scripts/ci-tree-status.sh verdict | tee -a "$GITHUB_OUTPUT"
+
+'
+    - name: Tabulate results and fail if a required job failed
+      if: "${{ !cancelled() }}"
+      env:
+        NEEDS: "${{ toJSON(needs) }}"
+      run: bash scripts/ci/ci-summary.sh
+    - name: Consume the ci:run label
+      if: "${{ !cancelled() && needs.changes.outputs.consume == 'true' }}"
+      env:
+        PR: "${{ github.event.pull_request.number }}"
+      run: gh api -X DELETE "repos/$REPO/issues/$PR/labels/ci%3Arun" >/dev/null ||
+        echo "::warning::ci:run label not consumed (read-only token or already removed)"
+    - name: Publish the tested tree
+      if: "${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.plan_run
+        == 'true' && steps.verdict.outputs.state == 'success' }}"
+      env:
+        HEAD_SHA: "${{ github.event.pull_request.head.sha }}"
+        MERGE_SHA: "${{ github.sha }}"
+      run: bash .github/scripts/ci-tree-status.sh publish || echo "::warning::tested-tree
+        not published (read-only token?)"
+    - name: Fail when the gating verdict is red
+      if: "${{ !cancelled() && steps.verdict.outputs.state != 'success' }}"
+      env:
+        MESSAGE: "${{ steps.verdict.outputs.message }}"
+      run: echo "::error title=ci-summary::$MESSAGE" && exit 1

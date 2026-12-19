@@ -1,0 +1,161 @@
+name: "\U0001F680 AI OS Engine Deploy (staging)"
+on:
+  workflow_call:
+    inputs:
+      run_migrations:
+        type: boolean
+        default: true
+      image_digest:
+        description: Digest sha256 de la imagen ya publicada en ECR (vacio = construir
+          desde github.sha)
+        type: string
+        default: ''
+      deploy_aios_api:
+        description: Desplegar la task def y el servicio aios-api (requiere que el
+          servicio exista en Terraform)
+        type: boolean
+        default: false
+    secrets:
+      AIOS_ENGINE_REPO_TOKEN:
+        required: true
+concurrency:
+  group: deploy-aios-staging
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  quality-gate:
+    name: Validate task definitions
+    if: startsWith(github.ref, 'refs/heads/develop')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+    - name: Checkout (sintetico)
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: flags
+    - name: Paso de producto sustituido (quality-gate)
+      env:
+        JOBKEY: quality-gate
+      run: |-
+        echo "sintetico: $JOBKEY $SHARD"
+        if [ -f "flags/fail-$JOBKEY" ] || { [ -n "$SHARD" ] && [ -f "flags/fail-$JOBKEY-$SHARD" ]; }; then echo "::error::fallo inyectado en $JOBKEY $SHARD"; exit 1; fi
+  build:
+    name: Build and Push
+    needs: quality-gate
+    if: startsWith(github.ref, 'refs/heads/develop')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      image_ref: "${{ steps.build-image.outputs.image_ref || steps.use-digest.outputs.image_ref
+        }}"
+    steps:
+    - name: Checkout (sintetico)
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: flags
+    - name: Paso de producto sustituido (build)
+      env:
+        JOBKEY: build
+      run: |-
+        echo "sintetico: $JOBKEY $SHARD"
+        if [ -f "flags/fail-$JOBKEY" ] || { [ -n "$SHARD" ] && [ -f "flags/fail-$JOBKEY-$SHARD" ]; }; then echo "::error::fallo inyectado en $JOBKEY $SHARD"; exit 1; fi
+  migrate:
+    name: Run Database Migrations
+    needs:
+    - build
+    if: "${{ inputs.run_migrations && startsWith(github.ref, 'refs/heads/develop')
+      }}"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+    - name: Checkout (sintetico)
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: flags
+    - name: Paso de producto sustituido (migrate)
+      env:
+        JOBKEY: migrate
+      run: |-
+        echo "sintetico: $JOBKEY $SHARD"
+        if [ -f "flags/fail-$JOBKEY" ] || { [ -n "$SHARD" ] && [ -f "flags/fail-$JOBKEY-$SHARD" ]; }; then echo "::error::fallo inyectado en $JOBKEY $SHARD"; exit 1; fi
+  deploy:
+    name: Deploy Dispatcher
+    needs:
+    - build
+    - migrate
+    if: "${{ !cancelled() && startsWith(github.ref, 'refs/heads/develop') && needs.build.result
+      == 'success' && (needs.migrate.result == 'success' || (needs.migrate.result
+      == 'skipped' && !inputs.run_migrations)) }}"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+    - name: Checkout (sintetico)
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: flags
+    - name: Paso de producto sustituido (deploy)
+      env:
+        JOBKEY: deploy
+      run: |-
+        echo "sintetico: $JOBKEY $SHARD"
+        if [ -f "flags/fail-$JOBKEY" ] || { [ -n "$SHARD" ] && [ -f "flags/fail-$JOBKEY-$SHARD" ]; }; then echo "::error::fallo inyectado en $JOBKEY $SHARD"; exit 1; fi
+  deploy-worker:
+    name: Deploy Worker
+    needs:
+    - build
+    - migrate
+    if: "${{ !cancelled() && startsWith(github.ref, 'refs/heads/develop') && needs.build.result
+      == 'success' && (needs.migrate.result == 'success' || (needs.migrate.result
+      == 'skipped' && !inputs.run_migrations)) }}"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+    - name: Checkout (sintetico)
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: flags
+    - name: Paso de producto sustituido (deploy-worker)
+      env:
+        JOBKEY: deploy-worker
+      run: |-
+        echo "sintetico: $JOBKEY $SHARD"
+        if [ -f "flags/fail-$JOBKEY" ] || { [ -n "$SHARD" ] && [ -f "flags/fail-$JOBKEY-$SHARD" ]; }; then echo "::error::fallo inyectado en $JOBKEY $SHARD"; exit 1; fi
+  deploy-aios-api:
+    name: Deploy aios-api
+    needs:
+    - build
+    - migrate
+    if: "${{ !cancelled() && startsWith(github.ref, 'refs/heads/develop') && inputs.deploy_aios_api
+      && needs.build.result == 'success' && (needs.migrate.result == 'success' ||
+      (needs.migrate.result == 'skipped' && !inputs.run_migrations)) }}"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+    - name: Checkout (sintetico)
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: flags
+    - name: Paso de producto sustituido (deploy-aios-api)
+      env:
+        JOBKEY: deploy-aios-api
+      run: |-
+        echo "sintetico: $JOBKEY $SHARD"
+        if [ -f "flags/fail-$JOBKEY" ] || { [ -n "$SHARD" ] && [ -f "flags/fail-$JOBKEY-$SHARD" ]; }; then echo "::error::fallo inyectado en $JOBKEY $SHARD"; exit 1; fi

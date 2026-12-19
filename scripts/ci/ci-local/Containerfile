@@ -1,0 +1,24 @@
+# Imagen del oraculo local de CI (scripts/ci/ci-local.sh): equivalente al runner ubuntu-24.04 de GitHub para los jobs
+# build-tests y test-integration. Mismo SO, Python 3.12 del sistema, psql, jq, zstd, openssl, curl, y el binario `weed` de
+# la MISMA imagen de SeaweedFS que usa scripts/ci/start-seaweedfs.sh (la imagen se pasa por --build-arg desde ci-local.sh).
+# Diferencia inevitable y documentada: arquitectura nativa del Mac (arm64), el runner es x86_64.
+ARG SEAWEED_IMAGE=docker.io/chrislusf/seaweedfs:4.53
+FROM ${SEAWEED_IMAGE} AS seaweed
+
+FROM docker.io/library/ubuntu:24.04
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
+      ca-certificates curl git jq openssl zstd xz-utils sudo \
+      build-essential pkg-config libssl-dev \
+      python3 python3-venv python3-pip python3-yaml \
+      postgresql-client \
+    && rm -rf /var/lib/apt/lists/*
+ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo PATH=/usr/local/cargo/bin:$PATH
+RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none --no-modify-path
+# Toolchain del repo (el mismo RUST_VERSION de ci.yml, que ci-local.sh pasa como build-arg): el paso "Set up Rust" del job queda en no-op.
+ARG RUST_VERSION
+RUN rustup toolchain install "$RUST_VERSION" --profile minimal && rustup default "$RUST_VERSION" && git config --system --add safe.directory '*'
+COPY --from=seaweed /usr/bin/weed /usr/local/bin/weed
+# El job de GitHub usa `docker run` para SeaweedFS (un servicio no admite argumentos); dentro del contenedor lo emula este shim.
+COPY docker-shim.sh /usr/local/bin/docker
+RUN chmod +x /usr/local/bin/docker && python3 --version
