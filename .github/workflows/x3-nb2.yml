@@ -1,0 +1,55 @@
+name: x3-nb2
+# Grafo minimo de NB-2: `!failure()` y fallo transitivo (reproduce test / test-from-artifact / build-tests / deploy de os)
+on:
+  push:
+    branches: ["exp/e/**"]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with: { sparse-checkout: flags }
+      - run: if [ -f flags/fail-build ]; then echo "::error::build rojo"; exit 1; fi; echo build ok
+  t:
+    name: test
+    if: vars.CI_TEST_FROM_ARTIFACT != 'on'
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "test base; var=[${{ vars.CI_TEST_FROM_ARTIFACT }}]"
+  tv:
+    name: test
+    needs: [build]
+    if: vars.CI_TEST_FROM_ARTIFACT == 'on'
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "test variante; var=[${{ vars.CI_TEST_FROM_ARTIFACT }}]"
+  dep-indirect:     # needs solo [t, tv]; if como el real
+    needs: [t, tv]
+    if: "!failure() && !cancelled() && !contains(needs.*.result, 'cancelled')"
+    runs-on: ubuntu-24.04
+    steps: [{ run: echo "deploy indirecto CORRIO" }]
+  dep-direct:       # needs [build, t, tv] (NB-2 de os)
+    needs: [build, t, tv]
+    if: "!failure() && !cancelled() && !contains(needs.*.result, 'cancelled')"
+    runs-on: ubuntu-24.04
+    steps: [{ run: echo "deploy directo CORRIO" }]
+  dep-plain:        # sin if: success() implicito, con needs omitidos
+    needs: [t, tv]
+    runs-on: ubuntu-24.04
+    steps: [{ run: echo "deploy plain CORRIO" }]
+  dep-result:       # alternativa propuesta: comprobar resultados explicitamente
+    needs: [build, t, tv]
+    if: "!cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')"
+    runs-on: ubuntu-24.04
+    steps: [{ run: echo "deploy por resultados CORRIO" }]
+  summary:
+    needs: [build, t, tv, dep-indirect, dep-direct, dep-plain, dep-result]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - env: { NEEDS: "${{ toJSON(needs) }}" }
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key)=\(.value.result)"'
+          echo "$NEEDS" | jq -e '[.[]|select(.result=="failure" or .result=="cancelled")]|length==0' >/dev/null
