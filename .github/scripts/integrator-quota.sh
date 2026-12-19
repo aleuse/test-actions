@@ -62,6 +62,7 @@ if has "$FL"; then
 fi
 if $forced; then
   if [ "$ac" = labeled ] && [ "${LABEL:-}" = "$FL" ]; then out true "$used" forced rerun force-label-reruns
+  elif [ "$ac" = labeled ]; then out true "$used" forced none force-label-kept   # `labeled` de OTRA etiqueta: no arranca CI, no se quema la autorizacion de L
   else out true "$used" forced consume force-label-present; fi
   exit 0
 fi

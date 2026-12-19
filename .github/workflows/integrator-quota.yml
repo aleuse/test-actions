@@ -53,8 +53,31 @@ jobs:
           # la rama va codificada: `agent/zz&x=1` es un nombre valido y sin codificar recortaba el filtro (branch=agent/zz) => used=0 siempre (evasion)
           BR=$(jq -rn --arg b "$HEAD_REF" '$b|@uri')
           # LIMITE (hallazgo 5): la ventana cuenta por NOMBRE de rama, no por PR; reabrir o reemplazar el PR de la misma rama < 24 h hereda el gasto (no se puede resetear la cuota cerrando y abriendo). Se destraba con ci:force de L.
-          runs() { gh api "repos/$REPO/actions/workflows/$WF/runs?event=pull_request&branch=$BR&created=%3E%3D$SINCE&per_page=100" \
-                     --jq '[.workflow_runs[] | {id, created_at, status, conclusion, head_sha, run_attempt}]'; }
+          # B-1 (revision lote 4): se PAGINA a mano (100 por pagina, lo mas nuevo primero, tope MAXP paginas). Cada push bloqueado deja una corrida cancelled que no cuenta;
+          # sin paginar, tras ~99 pushes bloqueados las 2 completas salian de la pagina 1 y used caia a 0 (fail-open). Si una pagina falla o se llega al tope,
+          # FAIL-CERRADO: se anaden QUOTA corridas completas sinteticas (=> cuota agotada => bloquea y cancela la candidata, que va en la pagina 1; ci:force de L sigue valiendo).
+          MAXP=10
+          INC="$RUNNER_TEMP/runs-incomplete"
+          runs() {
+            local p=1 all='[]' page n bad=""
+            rm -f "$INC"   # marca de lectura incompleta (runs() corre en subshell: la marca va en un archivo)
+            while :; do
+              page=$(gh api "repos/$REPO/actions/workflows/$WF/runs?event=pull_request&branch=$BR&created=%3E%3D$SINCE&per_page=100&page=$p" \
+                       --jq '[.workflow_runs[] | {id, created_at, status, conclusion, head_sha, run_attempt}]') || { bad="fallo la pagina $p de corridas"; break; }
+              all=$(jq -c -s 'add' <<<"$all $page") || { bad="pagina $p ilegible"; break; }
+              n=$(jq length <<<"$page")
+              [ "$n" -ge 100 ] || break
+              [ "$p" -lt "$MAXP" ] || { bad="tope de paginas ($MAXP x 100 corridas) alcanzado"; break; }
+              p=$((p + 1))
+            done
+            all=$(jq -c 'unique_by(.id)' <<<"$all")   # la paginacion es por offset: un run nuevo entre paginas repite un elemento; no debe contar doble
+            if [ -n "$bad" ]; then
+              : >"$INC"
+              echo "::warning::$bad: se asume cuota agotada (fail-cerrado)" >&2
+              all=$(jq -c --argjson q "${QUOTA:-2}" '. + [range($q) | {id: 0, created_at: (now | todate), status: "completed", conclusion: "failure", head_sha: "paginacion-incompleta", run_attempt: 1}]' <<<"$all")
+            fi
+            printf '%s\n' "$all"
+          }
           # el CI arranca a la vez que esta guarda: espera (hasta ~60 s) a que aparezca la corrida candidata de este head
           case "$ACTION" in opened | reopened | synchronize | ready_for_review)
             for _ in 1 2 3 4 5 6; do RUNS=$(runs); jq -e --arg h "$HEAD_SHA" 'any(.[]; .head_sha == $h)' <<<"$RUNS" >/dev/null && break; sleep 10; done ;;
@@ -66,6 +89,9 @@ jobs:
           export COMMITS CREATED_AT LABELS RUNS EVENTS
           GITHUB_OUTPUT=/dev/stdout bash .github/scripts/integrator-quota.sh | tee "$RUNNER_TEMP/q" >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/q"
+          # retirar ci:force: si falla no puede quedar una autorizacion latente en silencio => se registra y el job termina en rojo
+          DEL_FAIL=""
+          rmforce() { gh api -X DELETE "repos/$REPO/issues/$PR/labels/ci:force" >/dev/null || { DEL_FAIL=1; echo "::error::no se pudo retirar la etiqueta ci:force del PR $PR: queda una autorizacion latente; retirarla a mano"; }; }
           get() { sed -n "s/^$1=//p" "$RUNNER_TEMP/q"; }
           used=$(get used); action=$(get action)
           case "$action" in
@@ -74,19 +100,28 @@ jobs:
               for id in $ids; do
                 gh api -X POST "repos/$REPO/actions/runs/$id/cancel" >/dev/null || true
               done
+              # B-1': si la lista no trae la candidata (pagina 1 caida, o el CI tardo > 60 s) se busca por head_sha (solo lectura) y se cancela
+              if [ -z "$ids" ]; then
+                ids=$(gh api "repos/$REPO/actions/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=100" --jq '.workflow_runs[] | select(.status != "completed") | .id' || true)
+                for id in $ids; do gh api -X POST "repos/$REPO/actions/runs/$id/cancel" >/dev/null || true; done
+                if [ -z "$ids" ] && [ -f "$INC" ]; then echo "::error::cuota de integrador agotada y lectura de corridas incompleta: no se pudo localizar ni cancelar la candidata (fail-cerrado: rojo)"; exit 1; fi
+              fi
               # sin corrida candidata (p. ej. ready_for_review en api, cuyo ci.yml no arranca con ese evento) no hay gasto que frenar: aviso, no rojo
               if [ -z "$ids" ]; then echo "::warning::cuota de integrador agotada ($used/${QUOTA:-2}) pero este evento no arranco CI: nada que cancelar"; exit 0; fi
               echo "::error::cuota de integrador agotada ($used/${QUOTA:-2} corridas en ${WINDOW_H:-24} h): L debe poner ci:force para una corrida mas"
               exit 1 ;;
             rerun)  # `ci:force` recien puesta: relanza la ultima corrida cancelada de este head
               id=$(jq -r --arg h "$HEAD_SHA" '[.[] | select(.head_sha == $h and .conclusion == "cancelled")] | sort_by(.created_at) | last | .id // empty' <<<"$RUNS")
+              # lectura incompleta y sin corrida que relanzar: no se consume ci:force (no se retira ni se comenta); rojo para que L lo repita
+              if [ -z "$id" ] && [ -f "$INC" ]; then echo "::error::lectura de corridas incompleta: no se pudo relanzar; ci:force se conserva"; exit 1; fi
               [ -z "$id" ] || gh api -X POST "repos/$REPO/actions/runs/$id/rerun" >/dev/null
-              gh api -X DELETE "repos/$REPO/issues/$PR/labels/ci:force" >/dev/null || true
+              rmforce
               gh api -X POST "repos/$REPO/issues/$PR/comments" -f body="ci:force usado por $LABELER el $(date -u +%FT%TZ): corrida extra sobre $HEAD_SHA (cuota $used/${QUOTA:-2} en ${WINDOW_H:-24} h)." >/dev/null ;;
             unlabel) # `ci:force` puesta con cuota libre: no hace falta; se retira para que no quede como autorizacion latente
-              gh api -X DELETE "repos/$REPO/issues/$PR/labels/ci:force" >/dev/null || true
+              rmforce
               gh api -X POST "repos/$REPO/issues/$PR/comments" -f body="ci:force retirada: la cuota no estaba agotada ($used/${QUOTA:-2} en ${WINDOW_H:-24} h). Se vuelve a poner solo cuando haga falta una corrida extra." >/dev/null ;;
             consume)
-              gh api -X DELETE "repos/$REPO/issues/$PR/labels/ci:force" >/dev/null || true
+              rmforce
               gh api -X POST "repos/$REPO/issues/$PR/comments" -f body="ci:force consumido por $LABELER el $(date -u +%FT%TZ): corrida extra sobre $HEAD_SHA (cuota $used/${QUOTA:-2} en ${WINDOW_H:-24} h)." >/dev/null ;;
           esac
+          [ -z "$DEL_FAIL" ] || exit 1
