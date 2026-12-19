@@ -1,0 +1,53 @@
+# Imagen horneada del job de RSpec de standar-api (T-02, tanda fase 2). APAGADA: no la usa ningun workflow activo.
+# Mete en la imagen lo que hoy cada shard instala en cada ejecucion: libvips (install-libvips.sh), 7-Zip
+# (install-7zip.sh, mismo SHA-256 fijado), bundler 2.6.2 y las gemas del Gemfile.lock. Las gemas se hornean
+# solo a partir de Gemfile + Gemfile.lock: el digest cambia cuando cambia el lock, no con cada commit.
+# Base fijada por digest. Sin secretos: ninguna credencial entra en la imagen.
+ARG RUBY_IMAGE=docker.io/library/ruby:3.4.13-slim@sha256:b71c76968772c0faafb18b4b80c4bb27cb09b74ff0f1f686be7d6bcdeb348361
+FROM ${RUBY_IMAGE}
+
+ARG BUNDLER_VERSION=2.6.2
+ARG SEVENZIP_VERSION=26.06
+ARG SEVENZIP_TAG=2606
+ARG SEVENZIP_SHA256_X64=2b539cf067b2ad48e1baa5093dbaa8818b73542d1222a0ffde9dc5f2922ea62e
+ARG SEVENZIP_SHA256_ARM64=edcc408aacce77da5223728f2eceb5e9f6dc713b8a9df934ad21e2a7f7560627
+ENV DEBIAN_FRONTEND=noninteractive \
+    BUNDLE_PATH=/usr/local/bundle \
+    BUNDLE_WITHOUT=production \
+    RAILS_ENV=test
+
+# Paquetes del sistema: los mismos que pide el job (libvips para image_processing) mas toolchain para compilar gemas nativas.
+RUN apt-get -o Acquire::Retries=3 update -qq \
+ && apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends \
+      build-essential git libpq-dev libvips curl ca-certificates xz-utils pkg-config \
+ && rm -rf /var/lib/apt/lists/*
+
+# 7-Zip oficial, fijado por SHA-256 y POR ARQUITECTURA (misma logica y mismos hashes que .github/scripts/install-7zip.sh de la rama D-14;
+# verificados 18-dic descargando ambos tarballs). Si cambia la descarga o la arquitectura no esta soportada, la construccion falla.
+RUN set -eux; \
+    case "$(dpkg --print-architecture)" in \
+      amd64) arch=x64; sha="${SEVENZIP_SHA256_X64}" ;; \
+      arm64) arch=arm64; sha="${SEVENZIP_SHA256_ARM64}" ;; \
+      *) echo "arquitectura no soportada para 7-Zip" >&2; exit 1 ;; \
+    esac; \
+    curl --fail --silent --show-error --location --retry 5 --retry-all-errors --output /tmp/7z.tar.xz \
+      "https://github.com/ip7z/7zip/releases/download/${SEVENZIP_VERSION}/7z${SEVENZIP_TAG}-linux-${arch}.tar.xz"; \
+    echo "${sha}  /tmp/7z.tar.xz" | sha256sum --check --status; \
+    tar -xJf /tmp/7z.tar.xz -C /tmp 7zz; \
+    install -m 0755 /tmp/7zz /usr/local/bin/7zz; \
+    rm -f /tmp/7z.tar.xz /tmp/7zz
+
+RUN gem install bundler -v "${BUNDLER_VERSION}" --no-document
+
+WORKDIR /work/standar-api
+# Solo el lock y el Gemfile: asi la capa de gemas depende del lock, no del resto del codigo.
+COPY Gemfile Gemfile.lock ./
+RUN bundle _${BUNDLER_VERSION}_ install --jobs 4 --retry 3 \
+ && rm -rf /usr/local/bundle/cache /root/.bundle/cache
+
+# Verificacion minima de la imagen (el job la repite antes de usarla). pipefail: un 7zz que no ejecuta (binario de otra arquitectura) rompe la
+# construccion. Sin `head`/`grep -q` en el extremo de la tuberia (cortan con SIGPIPE y darian falso rojo bajo pipefail).
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+RUN ldconfig -p | grep libvips > /dev/null \
+ && 7zz | sed -n '1,2p' \
+ && bundle _${BUNDLER_VERSION}_ check

@@ -1,0 +1,23 @@
+name: x-n
+# D-13 (LPT con los pesos reales lpt-v2) + T-01 (refrescar_pesos con JUnit sintetico) en el ruby del runner
+on:
+  push:
+    branches: ["exp/n/**"]
+permissions:
+  contents: read
+jobs:
+  lpt:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: D-13 reparto LPT (rspec_shards.rb real)
+        run: |
+          ruby -v
+          echo "archivos spec: $(find spec -name '*_spec.rb' | wc -l)"
+          for s in 1 2 3 4 5 6; do RSPEC_TIMINGS_FILE=.github/rspec-file-timings.lpt-v2.json ruby .github/scripts/rspec_shards.rb $s 6 > shard$s.txt; echo "SHARD-HASH $s $(sha1sum shard$s.txt | cut -c1-12)"; done
+          echo "DUPLICADOS=$(cat shard?.txt | sort | uniq -d | wc -l) TOTAL=$(cat shard?.txt | wc -l)"
+          ruby -rjson -e 'w=JSON.parse(File.read(".github/rspec-file-timings.lpt-v2.json")); med=w.values.sort[w.size/2]; l=(1..6).map{|s| File.read("shard#{s}.txt").split("\n").sum{|f| w.fetch(f,med)}}; puts "CARGAS=#{l.map{|x|x.round(1)}} max/min=#{(l.max/l.min).round(3)}"'
+      - name: T-01 refrescar_pesos.rb (JUnit sintetico, 3 corridas)
+        run: |
+          ruby .github/scripts/refrescar_pesos.rb --out cand.json --shards 6 junit/run1 junit/run2 junit/run3 | sed 's/^/T01: /'
+          echo "T01-HASH $(sha1sum cand.json | cut -c1-12)"
