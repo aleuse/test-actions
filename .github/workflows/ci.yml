@@ -1,0 +1,11 @@
+name: CI
+on:
+  pull_request:
+    branches: [exp/j-base]
+permissions:
+  contents: read
+jobs:
+  fast:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "ci rapido (sintetico)"
