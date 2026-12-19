@@ -1,1 +1,1 @@
-class Foo; def a; end; end
+class Foo; def zz; end; end
