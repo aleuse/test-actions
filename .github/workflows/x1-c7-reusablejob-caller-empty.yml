@@ -1,0 +1,10 @@
+name: x1-c7-reusablejob-caller-empty
+on:
+  push:
+    branches: ["exp/a1/**"]
+  pull_request:
+    branches: ["exp/a1-base"]
+jobs:
+  call:
+    uses: ./.github/workflows/x1-reusable-job.yml
+    permissions: {}

@@ -1,0 +1,15 @@
+name: x1-reusable
+# Reproduce rspec.yml (api): workflow_call con permissions de nivel superior contents+pull-requests: read; paso T-05 solo en pull_request.
+on:
+  workflow_call:
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  shards:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "evento=${{ github.event_name }}"
+      - name: paso solo-PR (T-05)
+        if: github.event_name == 'pull_request'
+        run: echo "paso T-05 ejecutado"

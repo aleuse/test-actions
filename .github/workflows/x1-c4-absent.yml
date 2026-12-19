@@ -1,0 +1,9 @@
+name: x1-c4-absent
+on:
+  push:
+    branches: ["exp/a1/**"]
+  pull_request:
+    branches: ["exp/a1-base"]
+jobs:
+  call:
+    uses: ./.github/workflows/x1-reusable.yml

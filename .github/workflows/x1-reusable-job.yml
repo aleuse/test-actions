@@ -1,0 +1,11 @@
+name: x1-reusable-job
+# variante: permisos solo a nivel de job del llamado
+on:
+  workflow_call:
+jobs:
+  shards:
+    runs-on: ubuntu-24.04
+    permissions:
+      pull-requests: read
+    steps:
+      - run: echo ok

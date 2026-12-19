@@ -1,0 +1,14 @@
+name: x1-c13-wf-contents-job-pr
+on:
+  push:
+    branches: ["exp/a1/**"]
+  pull_request:
+    branches: ["exp/a1-base"]
+permissions:
+  contents: read
+jobs:
+  call:
+    uses: ./.github/workflows/x1-reusable.yml
+    permissions:
+      contents: read
+      pull-requests: read
