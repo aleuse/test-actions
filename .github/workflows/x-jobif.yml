@@ -1,0 +1,25 @@
+name: x-jobif
+on:
+  pull_request:
+    branches: [exp/o-base]
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read          # SIN pull-requests: probamos que pasa con permisos minimos
+    outputs:
+      docs_only: ${{ steps.p.outputs.docs_only }}
+    steps:
+      - id: p
+        env: { GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", PR: "${{ github.event.pull_request.number }}" }
+        run: |
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" --jq '.[].filename') && echo "LECTURA-FILES-OK: $(echo $files | tr '\n' ' ')" || echo "LECTURA-FILES-FALLO"
+          if [ -n "$files" ] && ! echo "$files" | grep -qvE '^docs/|\.md$'; then echo docs_only=true >> "$GITHUB_OUTPUT"; else echo docs_only=false >> "$GITHUB_OUTPUT"; fi
+          echo "PROBE-ESCRITURA: $(gh api -X POST repos/$REPO/issues/$PR/comments -f body=probe 2>&1 | head -c 160)"
+  chk-if:
+    needs: plan
+    if: needs.plan.outputs.docs_only != 'true'
+    runs-on: ubuntu-24.04
+    steps: [{ run: echo "chk-if corrio" }]

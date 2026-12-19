@@ -1,0 +1,11 @@
+name: x-paths
+on:
+  pull_request:
+    branches: [exp/o-base]
+    paths-ignore: ['docs/**', '**.md']
+permissions:
+  contents: read
+jobs:
+  chk-paths:
+    runs-on: ubuntu-24.04
+    steps: [{ run: echo "chk-paths corrio" }]
