@@ -1,0 +1,87 @@
+# T-13 · drift check diario de pines agents<->os<->gateway y `pin-bump` (PR BORRADOR de AIOS_AGENTS_SHA). Solo `schedule` y `workflow_dispatch`.
+# INERTE POR DEFECTO: sin la variable de repo `CI_PIN_BUMP` no arranca ningun job.
+#   CI_PIN_BUMP sin definir / off : nada (0 minutos).
+#   CI_PIN_BUMP=dry-run           : jobs `drift` y `plan` (solo lectura, sin credenciales persistidas): informe y plan en el Step Summary; NO abre PR, NO empuja, NO escribe.
+#   CI_PIN_BUMP=on                : ademas el job `apply` (unico con permisos de escritura) abre UN PR borrador (rama agent/pin-bump-agents-<sha8>) con solo la linea AIOS_AGENTS_SHA.
+# Los tres jobs exigen `github.ref == rama por defecto`: un `workflow_dispatch` lanzado desde OTRA rama no corre (esa rama podria traer otro workflow/script y
+# veria el token). Un `schedule` corre siempre en la rama por defecto.
+# El pin del GATEWAY nunca se bumpea solo (Cargo.lock del motor, intencion del pin no documentada): solo se informa.
+# El PR lo crea GITHUB_TOKEN (requiere «Allow GitHub Actions to create and approve pull requests» en el repo: accion del dueño; sin ello `apply` falla visible y la
+# siguiente corrida solo reintenta el PR). Un PR hecho con GITHUB_TOKEN no dispara CI: hace falta otro token o reabrirlo (decision del dueño).
+# Logica y pruebas: scripts/ci/pin_drift.py, scripts/ci/test_pin_drift.py (docs/ci.md, seccion T-13).
+name: Pin drift y pin-bump (T-13)
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pin-bump
+  cancel-in-progress: false
+
+jobs:
+  drift:
+    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && (vars.CI_PIN_BUMP == 'on' || vars.CI_PIN_BUMP == 'dry-run') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout (sin credenciales persistidas)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # El token de solo lectura de los repos hermanos entra SOLO en el env de pasos que ejecutan un script de la rama por defecto.
+      - name: Drift de pines (solo lectura)
+        env:
+          GH_TOKEN: ${{ secrets.AIOS_ENGINE_REPO_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          python3 scripts/ci/pin_drift.py drift --repo-root . --os-repo "$GITHUB_REPOSITORY" --json "$RUNNER_TEMP/drift.json" | tee "$RUNNER_TEMP/drift.md" >> "$GITHUB_STEP_SUMMARY"
+
+  plan:
+    needs: drift
+    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && (vars.CI_PIN_BUMP == 'on' || vars.CI_PIN_BUMP == 'dry-run') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout (sin credenciales persistidas)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Plan del bump (DRY-RUN, solo lectura)
+        env:
+          GH_TOKEN: ${{ secrets.AIOS_ENGINE_REPO_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          python3 scripts/ci/pin_drift.py bump --repo-root . --os-repo "$GITHUB_REPOSITORY" --json "$RUNNER_TEMP/bump.json" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  apply:
+    needs: plan
+    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && vars.CI_PIN_BUMP == 'on' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      # Unico checkout que persiste el token del job (github.token) para empujar la rama del bump; solo ejecuta scripts de la rama por defecto.
+      - name: Checkout (rama por defecto)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Abrir PR borrador
+        env:
+          GH_TOKEN: ${{ secrets.AIOS_ENGINE_REPO_TOKEN || github.token }}
+          PIN_PR_TOKEN: ${{ github.token }}
+          CI_PIN_BUMP: ${{ vars.CI_PIN_BUMP }}
+          # limpieza de ramas viejas del bot: OPT-IN del dueño (borrar ramas remotas es reserva del dueño); apagada si no se define
+          CI_PIN_BUMP_CLEANUP: ${{ vars.CI_PIN_BUMP_CLEANUP }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          python3 scripts/ci/pin_drift.py bump --repo-root . --os-repo "$GITHUB_REPOSITORY" --apply --base "$DEFAULT_BRANCH" --json "$RUNNER_TEMP/bump-apply.json" | tee -a "$GITHUB_STEP_SUMMARY"
