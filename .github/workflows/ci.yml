@@ -1,0 +1,256 @@
+name: CI
+on:
+  pull_request: 
+  push:
+    branches:
+    - main
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}-${{ github.run_attempt }}"
+  cancel-in-progress: "${{ github.ref != 'refs/heads/main' }}"
+permissions:
+  contents: read
+jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      run: "${{ steps.plan.outputs.run }}"
+      reason: "${{ steps.plan.outputs.reason }}"
+      consume: "${{ steps.plan.outputs.consume }}"
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: ".github/scripts"
+    - name: Live PR state (re-run requested by ci-trigger.yml)
+      id: live
+      if: github.event_name == 'pull_request' && github.run_attempt > 1 && vars.CI_GATING
+        == 'on'
+      env:
+        GH_TOKEN: "${{ github.token }}"
+        REPO: "${{ github.repository }}"
+        PR: "${{ github.event.pull_request.number }}"
+      run: bash .github/scripts/ci-trigger.sh live
+    - name: Docs-only check (PR diff)
+      id: docs
+      if: "${{ vars.CI_DOCS_ONLY == 'on' && github.event_name == 'pull_request' }}"
+      env:
+        GH_TOKEN: "${{ github.token }}"
+        REPO: "${{ github.repository }}"
+        PR: "${{ github.event.pull_request.number }}"
+      run: bash .github/scripts/ci-docs-only-pr.sh >> "$GITHUB_OUTPUT"
+    - name: Decide
+      id: plan
+      env:
+        CI_DOCS_ONLY: "${{ vars.CI_DOCS_ONLY }}"
+        DOCS_ONLY: "${{ steps.docs.outputs.docs_only }}"
+        EVENT_NAME: "${{ github.event_name }}"
+        ACTION: "${{ github.event.action }}"
+        DRAFT: "${{ github.event.pull_request.draft }}"
+        HEAD_REF: "${{ github.event.pull_request.head.ref }}"
+        PR_USER: "${{ github.event.pull_request.user.login }}"
+        LABEL: "${{ github.event.label.name }}"
+        LABELS: "${{ toJSON(github.event.pull_request.labels.*.name) }}"
+        RERUN: "${{ github.run_attempt > 1 && 'true' || '' }}"
+        LIVE_DRAFT: "${{ steps.live.outputs.draft }}"
+        LIVE_LABELS: "${{ steps.live.outputs.labels }}"
+        CI_GATING: "${{ vars.CI_GATING }}"
+        CI_GATING_HUMANS: "${{ vars.CI_GATING_HUMANS }}"
+      run: bash .github/scripts/ci-plan.sh
+  lint:
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && vars.CI_STATIC != 'on'
+    timeout-minutes: 10
+    runs-on: "${{ vars.CI_ARM == 'on' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}"
+    env:
+      RUBOCOP_CACHE_ROOT: tmp/rubocop
+    steps:
+    - name: Checkout (sintetico)
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: flags
+    - name: Paso de producto sustituido (lint)
+      env:
+        JOBKEY: lint
+      run: |-
+        echo "sintetico: $JOBKEY $SHARD"
+        if [ -f "flags/fail-$JOBKEY" ] || { [ -n "$SHARD" ] && [ -f "flags/fail-$JOBKEY-$SHARD" ]; }; then echo "::error::fallo inyectado en $JOBKEY $SHARD"; exit 1; fi
+  security:
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && vars.CI_STATIC != 'on'
+    timeout-minutes: 10
+    runs-on: "${{ vars.CI_ARM == 'on' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}"
+    steps:
+    - name: Checkout (sintetico)
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: flags
+    - name: Paso de producto sustituido (security)
+      env:
+        JOBKEY: security
+      run: |-
+        echo "sintetico: $JOBKEY $SHARD"
+        if [ -f "flags/fail-$JOBKEY" ] || { [ -n "$SHARD" ] && [ -f "flags/fail-$JOBKEY-$SHARD" ]; }; then echo "::error::fallo inyectado en $JOBKEY $SHARD"; exit 1; fi
+  test:
+    needs: plan
+    if: "${{ !cancelled() && github.event_name == 'pull_request' }}"
+    uses: "./.github/workflows/rspec.yml"
+    with:
+      plan_run: "${{ needs.plan.outputs.run }}"
+    permissions:
+      contents: read
+      pull-requests: read
+  docs_drift:
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && vars.CI_STATIC != 'on'
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    env:
+      RAILS_ENV: test
+      DATABASE_URL_TEST: postgres://postgres:postgres@localhost:5432/standar_api_test
+      DISABLE_SPRING: '1'
+      DEVISE_JWT_SECRET_KEY: ci-non-secret-test-key-only-used-for-signing-tokens-in-rspec
+      AWS_ACCESS_KEY_ID: ci-stub-access-key
+      AWS_SECRET_ACCESS_KEY: ci-stub-secret
+      AWS_REGION: us-east-1
+      AWS_S3_BUCKET: ci-stub-bucket
+    steps:
+    - name: Checkout (sintetico)
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: flags
+    - name: Paso de producto sustituido (docs_drift)
+      env:
+        JOBKEY: docs_drift
+      run: |-
+        echo "sintetico: $JOBKEY $SHARD"
+        if [ -f "flags/fail-$JOBKEY" ] || { [ -n "$SHARD" ] && [ -f "flags/fail-$JOBKEY-$SHARD" ]; }; then echo "::error::fallo inyectado en $JOBKEY $SHARD"; exit 1; fi
+  contract-manifest:
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && vars.CI_STATIC != 'on'
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    steps:
+    - name: Checkout (sintetico)
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: flags
+    - name: Paso de producto sustituido (contract-manifest)
+      env:
+        JOBKEY: contract-manifest
+      run: |-
+        echo "sintetico: $JOBKEY $SHARD"
+        if [ -f "flags/fail-$JOBKEY" ] || { [ -n "$SHARD" ] && [ -f "flags/fail-$JOBKEY-$SHARD" ]; }; then echo "::error::fallo inyectado en $JOBKEY $SHARD"; exit 1; fi
+  static:
+    name: static
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && vars.CI_STATIC == 'on'
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    env:
+      RAILS_ENV: test
+      DATABASE_URL_TEST: postgres://postgres:postgres@localhost:5432/standar_api_test
+      DISABLE_SPRING: '1'
+      DEVISE_JWT_SECRET_KEY: ci-non-secret-test-key-only-used-for-signing-tokens-in-rspec
+      AWS_ACCESS_KEY_ID: ci-stub-access-key
+      AWS_SECRET_ACCESS_KEY: ci-stub-secret
+      AWS_REGION: us-east-1
+      AWS_S3_BUCKET: ci-stub-bucket
+      RUBOCOP_CACHE_ROOT: tmp/rubocop
+    steps:
+    - name: Checkout (sintetico)
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: flags
+    - name: Paso de producto sustituido (static)
+      env:
+        JOBKEY: static
+      run: |-
+        echo "sintetico: $JOBKEY $SHARD"
+        if [ -f "flags/fail-$JOBKEY" ] || { [ -n "$SHARD" ] && [ -f "flags/fail-$JOBKEY-$SHARD" ]; }; then echo "::error::fallo inyectado en $JOBKEY $SHARD"; exit 1; fi
+  ci-gate:
+    name: ci-gate
+    needs:
+    - plan
+    - lint
+    - security
+    - test
+    - docs_drift
+    - contract-manifest
+    - static
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: write
+      statuses: write
+    env:
+      GH_TOKEN: "${{ github.token }}"
+      REPO: "${{ github.repository }}"
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: ".github/scripts"
+    - name: State of the checks already on this head
+      id: head
+      if: needs.plan.outputs.run == 'false' && needs.plan.outputs.reason != 'docs-only'
+        && github.event_name == 'pull_request'
+      env:
+        HEAD_SHA: "${{ github.event.pull_request.head.sha }}"
+        CI_CHECKS: static,lint,security,test / RSpec shard 1,test / RSpec shard 2,test
+          / RSpec shard 3,test / RSpec shard 4,test / RSpec shard 5,test / RSpec shard
+          6,docs_drift,contract-manifest
+        CI_ANCHOR: test / RSpec shard 1,test / RSpec shard 2,test / RSpec shard 3,test
+          / RSpec shard 4,test / RSpec shard 5,test / RSpec shard 6
+      run: echo "state=$(bash .github/scripts/ci-tree-status.sh head-state)" >> "$GITHUB_OUTPUT"
+    - name: Static jobs ran
+      id: static
+      env:
+        PLAN_RUN: "${{ needs.plan.outputs.run }}"
+        CI_STATIC: "${{ vars.CI_STATIC }}"
+        R_LINT: "${{ needs.lint.result }}"
+        R_SECURITY: "${{ needs.security.result }}"
+        R_DOCS_DRIFT: "${{ needs.docs_drift.result }}"
+        R_CONTRACT: "${{ needs.contract-manifest.result }}"
+        R_STATIC: "${{ needs.static.result }}"
+      run: bash .github/scripts/ci-static-expect.sh | tee -a "$GITHUB_OUTPUT"
+    - name: Verdict
+      id: verdict
+      env:
+        PLAN_RESULT: "${{ needs.plan.result }}"
+        PLAN_RUN: "${{ needs.plan.outputs.run }}"
+        PLAN_REASON: "${{ needs.plan.outputs.reason }}"
+        NEEDS_RESULTS: "${{ join(needs.*.result, ' ') }} ${{ steps.static.outputs.extra
+          }}"
+        HEAD_STATE: "${{ steps.head.outputs.state }}"
+        CI_GATING: "${{ vars.CI_GATING }}"
+        DRAFT_RED: "${{ vars.CI_GATING_DRAFT_RED }}"
+      run: |
+        bash .github/scripts/ci-tree-status.sh verdict | tee -a "$GITHUB_OUTPUT"
+        grep -E '^message=' "$GITHUB_OUTPUT" | tail -1 | sed 's/^message=/ci-gate: /' >> "$GITHUB_STEP_SUMMARY"
+    - name: Consume the ci:run label
+      if: "${{ !cancelled() && needs.plan.outputs.consume == 'true' }}"
+      env:
+        PR: "${{ github.event.pull_request.number }}"
+      run: gh api -X DELETE "repos/$REPO/issues/$PR/labels/ci%3Arun" >/dev/null ||
+        echo "::warning::ci:run label not consumed (read-only token or already removed)"
+    - name: Publish the tested tree
+      if: "${{ !cancelled() && github.event_name == 'pull_request' && needs.plan.outputs.run
+        == 'true' && steps.verdict.outputs.state == 'success' }}"
+      env:
+        HEAD_SHA: "${{ github.event.pull_request.head.sha }}"
+        MERGE_SHA: "${{ github.sha }}"
+      run: bash .github/scripts/ci-tree-status.sh publish || echo "::warning::tested-tree
+        not published (read-only token?)"
+    - name: Fail when the verdict is red
+      if: steps.verdict.outputs.state != 'success'
+      env:
+        MESSAGE: "${{ steps.verdict.outputs.message }}"
+      run: echo "::error::$MESSAGE" && exit 1

@@ -1,0 +1,71 @@
+name: RSpec
+on:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        default: ''
+      plan_run:
+        type: string
+        default: 'true'
+      runner_arch:
+        type: string
+        default: ''
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  shards:
+    name: RSpec shard ${{ matrix.shard }}
+    if: inputs.plan_run == 'true'
+    runs-on: "${{ (inputs.runner_arch == 'arm64' || (inputs.runner_arch != 'x64' &&
+      vars.CI_ARM == 'on')) && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}"
+    timeout-minutes: ${{ contains(fromJSON('["develop","main"]'), github.event_name
+      == 'pull_request' && github.base_ref || github.ref_name) && 20 || 30 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+        - 1
+        - 2
+        - 3
+        - 4
+        - 5
+        - 6
+    env:
+      RAILS_ENV: test
+      REDIS_URL: redis://localhost:6379/0
+      DATABASE_URL_TEST: postgres://postgres:postgres@localhost:5432/standar_api_test
+      DISABLE_SPRING: '1'
+      AIOS_ACL_SPEC_ISOLATED_CLUSTER: '1'
+      DEVISE_JWT_SECRET_KEY: ci-non-secret-test-key-only-used-for-signing-tokens-in-rspec
+      AWS_ACCESS_KEY_ID: ci-stub-access-key
+      AWS_SECRET_ACCESS_KEY: ci-stub-secret
+      AWS_REGION: us-east-1
+      AWS_S3_BUCKET: ci-stub-bucket
+    steps:
+    - name: Checkout (sintetico)
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: flags
+    - name: Paso de producto sustituido (shards)
+      env:
+        JOBKEY: shards
+        SHARD: "${{ matrix.shard }}"
+      run: |-
+        echo "sintetico: $JOBKEY $SHARD"
+        if [ -f "flags/fail-$JOBKEY" ] || { [ -n "$SHARD" ] && [ -f "flags/fail-$JOBKEY-$SHARD" ]; }; then echo "::error::fallo inyectado en $JOBKEY $SHARD"; exit 1; fi
+  rspec:
+    name: RSpec
+    needs: shards
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+    - name: All RSpec shards passed
+      env:
+        SHARDS_RESULT: "${{ needs.shards.result }}"
+        PLAN_RUN: "${{ inputs.plan_run }}"
+      run: |
+        echo "RSpec shards result: $SHARDS_RESULT (plan_run='$PLAN_RUN')"
+        test "$SHARDS_RESULT" = "success" || { test "$SHARDS_RESULT" = "skipped" && test "$PLAN_RUN" = "false"; }
