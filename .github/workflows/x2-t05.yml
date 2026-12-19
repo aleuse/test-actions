@@ -51,11 +51,14 @@ jobs:
       - name: CTRL-b token invalido en lectura viva (fail cerrado esperado -> full)
         if: always()
         env: { GH_TOKEN: "ghs_invalido", REPO: "${{ github.repository }}", PR: "${{ github.event.pull_request.number }}" }
-        run: echo "CTRL-b: $(bash .github/scripts/db-gated-live-label.sh)"
+        run: |
+          echo "CTRL-b: $(bash .github/scripts/db-gated-live-label.sh)"
       - name: CTRL-c sin PR/REPO (fail cerrado)
         if: always()
-        run: echo "CTRL-c: $(env -u REPO -u PR bash .github/scripts/db-gated-live-label.sh)"
+        run: |
+          echo "CTRL-c: $(env -u REPO -u PR bash .github/scripts/db-gated-live-label.sh)"
       - name: CTRL-d etiqueta con mayusculas CI-Full en vivo
         if: always()
         env: { GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", PR: "${{ github.event.pull_request.number }}" }
-        run: echo "CTRL-d (lectura viva ahora): $(bash .github/scripts/db-gated-live-label.sh)"
+        run: |
+          echo "CTRL-d (lectura viva ahora): $(bash .github/scripts/db-gated-live-label.sh)"
