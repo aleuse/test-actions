@@ -4,8 +4,11 @@ on:
     branches: [exp/j-base]
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  fast:
+  slow:
     runs-on: ubuntu-24.04
     steps:
-      - run: echo "ci rapido (sintetico)"
+      - run: sleep 240
