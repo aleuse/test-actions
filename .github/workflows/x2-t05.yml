@@ -62,3 +62,9 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", PR: "${{ github.event.pull_request.number }}" }
         run: |
           echo "CTRL-d (lectura viva ahora): $(bash .github/scripts/db-gated-live-label.sh)"
+      - name: ALT diff contra HEAD^1 del merge commit (propuesta)
+        if: always()
+        run: |
+          git fetch --no-tags --deepen=1 origin >/dev/null 2>&1 || git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
+          echo "ALT: parents=$(git log -1 --format=%P) ; cambiados: $(git diff --no-renames --name-only HEAD^1 HEAD | tr '\n' ' ')"
+          echo "ALT: payload base.sha=${{ github.event.pull_request.base.sha }} primer padre=$(git rev-parse HEAD^1)"
