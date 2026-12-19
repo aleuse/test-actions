@@ -4,6 +4,7 @@
 Solo lectura: no escribe en el repo, no llama a la API de GitHub (los datos de jobs llegan en un fichero JSON).
 Uso:
   clasifica.py jobs <fichero.json>                       -> JSON con el veredicto por job (intento 1 frente a rerun)
+  clasifica.py decide <conclusion> <run_attempt> [<jobs-intento-1.json>]  -> `run=true|false` (¿clasificar este run? ver debe_clasificar)
   clasifica.py cuarentena <ci/quarantine.txt> --critical <ci/critical.txt> [--hoy AAAA-MM-DD]
                                                          -> exit 0 si todo vigente; 1 si hay error o entrada vencida
 
@@ -55,7 +56,8 @@ def clasificar_jobs(jobs):
             # rojo que se repite con el mismo sha en CUALQUIER reintento (aunque en el intento 1 el job estuviera cancelado,
             # o pase en un reintento intermedio y vuelva a fallar en uno posterior)
             clases[n] = "determinista"
-        elif "success" in reruns and c1 in FALLO:
+        elif reruns[-1] == "success" and c1 in FALLO:
+            # el ULTIMO reintento decide (fallo, pasa, cancelado => sin_clasificar, no «intermitente»)
             clases[n] = "intermitente"
         elif c1 in FALLO:
             clases[n] = "sin_clasificar"
@@ -71,6 +73,20 @@ def clasificar_jobs(jobs):
     else:
         veredicto = "sin_clasificar"
     return {"veredicto": veredicto, "jobs": clases}
+
+
+def debe_clasificar(conclusion, run_attempt, jobs_intento1):
+    """¿Corre el clasificador para este run? `failure` siempre (comportamiento original). `success` solo si es un reintento
+    (run_attempt > 1) cuyo intento 1 tuvo algun job real fallido (los agregadores no cuentan: ci-gate rojo en un borrador no es un rojo
+    de un shard): asi el intermitente PURO (rojo en el intento 1, verde despues) emite veredicto, sin ruido en re-runs verdes sin rojo previo."""
+    if conclusion == "failure":
+        return True
+    if conclusion != "success" or int(run_attempt or 1) <= 1:
+        return False
+    if isinstance(jobs_intento1, dict):
+        jobs_intento1 = jobs_intento1.get("jobs", [])
+    return any(j.get("run_attempt", 1) == 1 and j.get("name") not in AGREGADORES and j.get("conclusion") in FALLO
+               for j in (jobs_intento1 or []))
 
 
 def sumar_dias_habiles(fecha, n):
@@ -127,6 +143,13 @@ def _main(argv):
     if len(argv) >= 2 and argv[0] == "jobs":
         with open(argv[1]) as f:
             print(json.dumps(clasificar_jobs(json.load(f)), ensure_ascii=False, indent=1))
+        return 0
+    if len(argv) >= 3 and argv[0] == "decide":
+        jobs = []
+        if len(argv) >= 4:
+            with open(argv[3]) as f:
+                jobs = json.load(f)
+        print("run=" + ("true" if debe_clasificar(argv[1], argv[2], jobs) else "false"))
         return 0
     if len(argv) >= 4 and argv[0] == "cuarentena" and argv[2] == "--critical":
         hoy = dt.date.today().isoformat()

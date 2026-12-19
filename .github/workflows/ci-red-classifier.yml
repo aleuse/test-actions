@@ -2,7 +2,7 @@
 # baja los jobs de cada intento del mismo sha (gh api, GET) y clasifica determinista / intermitente.
 # Nunca reejecuta, nunca escribe en el repo, nunca es check requerido.
 # INERTE POR DEFECTO: solo corre si la variable de repo CI_RED_CLASSIFIER vale 'on' (la pone el dueño).
-# Activacion y prueba en sandbox: ver state/devx-17dic/tanda-fase2/T-08/README.md
+# Activacion y prueba en sandbox: ver docs/ci.md (T-08)
 name: Clasificador de rojos (T-08)
 
 on:
@@ -16,7 +16,8 @@ permissions:
 
 jobs:
   classify:
-    # PROPUESTA T-08 (hallazgo del sandbox): tambien cuando el CI termina VERDE tras un re-run (run_attempt > 1), para poder clasificar rojos intermitentes puros
+    # failure: siempre. success: solo reintentos (run_attempt > 1); el paso `decide` comprueba que el intento 1 tuvo un job real fallido
+    # (consulta de solo lectura) para que el intermitente PURO emita veredicto sin ejecutarse en re-runs verdes sin rojo previo.
     if: ${{ vars.CI_RED_CLASSIFIER == 'on' && (github.event.workflow_run.conclusion == 'failure' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.run_attempt > 1)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -25,11 +26,25 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       RUN_ID: ${{ github.event.workflow_run.id }}
       LAST_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      CONCLUSION: ${{ github.event.workflow_run.conclusion }}
     steps:
       - uses: actions/checkout@v7
         with:
           sparse-checkout: ci/red-classifier
+      - name: Decidir si clasificar (en success, si el intento 1 tuvo rojo real; solo lectura)
+        id: decide
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/rojos"
+          if [ "$CONCLUSION" = success ]; then
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/attempts/1/jobs" \
+              --jq '.jobs[] | {run_attempt: 1, name, conclusion}' | jq -s '{jobs: .}' > "$RUNNER_TEMP/rojos/intento1.json"
+            python3 ci/red-classifier/clasifica.py decide "$CONCLUSION" "$LAST_ATTEMPT" "$RUNNER_TEMP/rojos/intento1.json" >> "$GITHUB_OUTPUT"
+          else
+            python3 ci/red-classifier/clasifica.py decide "$CONCLUSION" "$LAST_ATTEMPT" >> "$GITHUB_OUTPUT"
+          fi
       - name: Bajar jobs de cada intento (solo lectura)
+        if: ${{ steps.decide.outputs.run == 'true' }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/rojos"
@@ -40,14 +55,14 @@ jobs:
           done
           jq -s '{jobs: .}' "$RUNNER_TEMP/rojos/jobs.jsonl" > "$RUNNER_TEMP/rojos/jobs.json"
       - name: Clasificar
+        if: ${{ steps.decide.outputs.run == 'true' }}
         run: |
           set -euo pipefail
           python3 ci/red-classifier/clasifica.py jobs "$RUNNER_TEMP/rojos/jobs.json" > "$RUNNER_TEMP/rojos/veredicto.json"
+          echo "SANDBOX-VEREDICTO: $(tr -d '\n ' < "$RUNNER_TEMP/rojos/veredicto.json")"  # SANDBOX: observabilidad (el Step Summary no se lee por API); unica diferencia con la integradora
           {
             echo "## Clasificacion de rojos (run ${RUN_ID}, intentos ${LAST_ATTEMPT})"
             echo '```json'
             cat "$RUNNER_TEMP/rojos/veredicto.json"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          # SANDBOX: el log tambien lleva el veredicto (el resumen no se puede leer por API)
-          echo "veredicto-json"; cat "$RUNNER_TEMP/rojos/veredicto.json"; echo; echo "jobs-json"; cat "$RUNNER_TEMP/rojos/jobs.json"
