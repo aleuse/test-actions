@@ -1,0 +1,6 @@
+RSpec.describe Foo do
+  before(:context) do
+    conn = ActiveRecord::Base.connection
+    conn.execute("ALTER ROLE x LOGIN")
+  end
+end

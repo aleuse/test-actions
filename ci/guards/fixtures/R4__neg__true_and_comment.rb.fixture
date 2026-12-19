@@ -1,0 +1,3 @@
+self.use_transactional_tests = true
+# use_transactional_tests = false turns the wrapping off
+skip unless use_transactional_tests?

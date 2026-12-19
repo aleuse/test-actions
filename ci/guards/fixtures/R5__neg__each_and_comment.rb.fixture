@@ -1,0 +1,2 @@
+before(:each) { create(:user) }
+# before(:all) { create(:user) }

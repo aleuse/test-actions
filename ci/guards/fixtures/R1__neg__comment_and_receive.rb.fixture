@@ -1,0 +1,7 @@
+# sleep 2 would make this slow
+it "does not sleep" do
+  allow(worker).to receive(:sleep).with(2)
+  clock.sleep 3
+  sleep_ms = 3
+  retry_delay = 1 # sleep 5
+end

@@ -1,0 +1,3 @@
+before(:all) do
+  ENV["X"] = "1"
+end

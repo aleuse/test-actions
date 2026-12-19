@@ -1,0 +1,1 @@
+before(:all) { Rails.application.eager_load! }

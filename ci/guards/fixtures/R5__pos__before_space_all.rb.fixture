@@ -1,0 +1,3 @@
+before :all do
+  create(:user)
+end

@@ -1,0 +1,4 @@
+# Atomicity with the real executor: the registration lives in the bus transaction and rolls back.
+
+RSpec.describe Foo, :idp, :truncation do
+end

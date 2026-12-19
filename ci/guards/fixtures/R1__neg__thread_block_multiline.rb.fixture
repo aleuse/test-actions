@@ -1,0 +1,6 @@
+delivery = Thread.new do
+  ActiveRecord::Base.transaction do
+    locked << :locked
+    sleep hold
+  end
+end

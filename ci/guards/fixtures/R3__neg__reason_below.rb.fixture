@@ -1,0 +1,5 @@
+context "when an earlier run was interrupted", truncation: true do
+  # Runs outside the wrapping transaction: DDL must persist between steps. Truncation does
+  # not roll DDL back, so the aligned shape is restored afterwards.
+  after { restore }
+end

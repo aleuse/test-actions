@@ -1,0 +1,3 @@
+run(<<~SQL); sleep 2
+  SELECT 1
+SQL

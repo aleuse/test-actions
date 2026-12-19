@@ -1,0 +1,6 @@
+ENV["AIOS_X"] = previous
+ENV["AIOS_X"] = original_value
+ENV["AIOS_X"] = nil
+expect(ENV["AIOS_X"] == "1").to be(true)
+x = ENV["AIOS_X"]
+# ENV["A"] = "1"

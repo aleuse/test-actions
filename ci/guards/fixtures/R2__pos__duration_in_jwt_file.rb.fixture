@@ -1,0 +1,3 @@
+payload = { "exp" => 1 }
+elapsed = Time.now.to_i - started
+old = Time.now.to_i - 4000

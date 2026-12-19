@@ -1,0 +1,1 @@
+before(:all) { Company.create!(name: "x") }

@@ -1,0 +1,10 @@
+def with_programs(files: {})
+  original_path = ENV["PROGRAMS_PATH"]
+  Dir.mktmpdir("programs") do |dir|
+    files.each { |name, content| File.write(File.join(dir, name), content) }
+    ENV["PROGRAMS_PATH"] = dir
+    yield
+  end
+ensure
+  ENV["PROGRAMS_PATH"] = original_path
+end

@@ -1,0 +1,10 @@
+RSpec.describe Foo do
+  it "scoped" do
+    begin
+      ENV["A"] = "1"
+      run
+    ensure
+      ENV.delete("A")
+    end
+  end
+end

@@ -1,0 +1,2 @@
+x = line =~ /it's/; sleep 2
+y = line.match?(/"/); sleep 3

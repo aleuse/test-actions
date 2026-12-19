@@ -1,0 +1,3 @@
+before(:all) do
+  @user = create(:user)
+end

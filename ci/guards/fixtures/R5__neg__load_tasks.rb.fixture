@@ -1,0 +1,9 @@
+describe "tasks" do
+  before(:all) do
+    Rails.application.load_tasks unless Rake::Task.task_defined?("aios:contracts:build")
+  end
+
+  it "x" do
+    create(:user)
+  end
+end

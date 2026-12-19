@@ -1,0 +1,7 @@
+RSpec.describe Foo do
+  self.use_transactional_tests = false
+
+  it "x" do
+    Thread.new { work }.join
+  end
+end

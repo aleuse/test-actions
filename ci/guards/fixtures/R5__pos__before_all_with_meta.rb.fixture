@@ -1,0 +1,3 @@
+before(:all, :db) do
+  @c = Company.first_or_create!(name: "x")
+end

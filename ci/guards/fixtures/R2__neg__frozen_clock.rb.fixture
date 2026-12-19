@@ -1,0 +1,5 @@
+travel_to(Time.zone.parse("2026-01-01")) do
+  expect(Time.current).to eq(Time.zone.now)
+end
+# Time.now is forbidden here
+started = Process.clock_gettime(Process::CLOCK_MONOTONIC)

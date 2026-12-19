@@ -1,0 +1,1 @@
+ok = line =~ /# this wait is totally intentional here/; sleep 2

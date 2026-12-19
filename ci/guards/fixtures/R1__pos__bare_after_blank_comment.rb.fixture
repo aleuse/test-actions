@@ -1,0 +1,4 @@
+# slow
+it "x" do
+  sleep 3
+end

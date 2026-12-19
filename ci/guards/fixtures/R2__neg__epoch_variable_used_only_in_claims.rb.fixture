@@ -1,0 +1,2 @@
+now = Time.now.to_i
+payload = { "iat" => now, "exp" => now + 60 }

@@ -1,0 +1,3 @@
+o = ENV["AIOS_X"]
+ENV["AIOS_X"] = "1"
+ENV["AIOS_X"] = o

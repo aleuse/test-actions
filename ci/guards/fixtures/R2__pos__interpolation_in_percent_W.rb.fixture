@@ -1,0 +1,1 @@
+list = %W[#{Time.now} x]

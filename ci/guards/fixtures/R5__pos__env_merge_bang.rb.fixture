@@ -1,0 +1,1 @@
+before(:all) { ENV.merge!("AIOS_X" => "1") }

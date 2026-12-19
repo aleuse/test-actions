@@ -1,0 +1,12 @@
+RSpec.describe Foo do
+  describe "races" do
+    it "x" do
+      Thread.new { work }.join
+    end
+  end
+
+  describe "other", :truncation do
+    it "y" do
+    end
+  end
+end

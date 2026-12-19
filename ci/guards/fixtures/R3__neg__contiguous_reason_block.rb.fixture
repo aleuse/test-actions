@@ -1,0 +1,3 @@
+# Atomicidad con el executor real: el registro vive en la transaccion del bus; si esta se deshace, no queda ninguna fila.
+describe "con el executor real del bus", :idp, :truncation do
+end

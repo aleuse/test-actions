@@ -1,0 +1,3 @@
+doc = <<~'DOC'
+  the literal #{Time.now} stays text
+DOC

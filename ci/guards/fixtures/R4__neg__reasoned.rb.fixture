@@ -1,0 +1,2 @@
+# Migration specs run DDL and must see it committed between steps, so no wrapping.
+self.use_transactional_tests = false

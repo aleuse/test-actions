@@ -1,0 +1,77 @@
+name: CI guards
+
+# T-12 (Plan de aceleración V3, NV-G1): guardas de especificaciones con ratchet por archivo (ci/guards/).
+# APAGADO por defecto: no corre hasta que el dueño define la variable de repositorio CI_GUARDS=on.
+# Sin la variable el job se omite (0 minutos facturados). No es un required check; activarlo como requerido
+# es una decisión aparte del dueño. Detalle: docs/ci-guards.md.
+#
+# Las reglas que MANDAN son las de la rama base (se extraen con `git archive` de origin/<base>); si el PR
+# modifica ci/guards/ se ejecutan también las del PR y falla cualquiera. Si la base ya tiene guardas y el PR
+# las borra, el paso de la rama falla (archivo ausente). El paso de la BASE corre ANTES de cualquier código del PR
+# (unittest incluido). Límites: un PR que solo AFLOJA las reglas sin añadir ocurrencias pasa en verde (se imprime un
+# AVISO), y un PR de `pull_request` puede editar este workflow: lo cubre CODEOWNERS sobre `ci/guards/` y
+# `.github/workflows/ci-guards.yml` + required check (acción del dueño).
+on:
+  pull_request:
+    branches: [exp/h-base]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  guards:
+    if: vars.CI_GUARDS == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      BASE_REF: ${{ github.base_ref }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Ratchet with the BASE rules (no new occurrences against the PR base)
+        run: |
+          set -euo pipefail
+          run_rules() {  # rc 1 sin «GUARDAS: ROJO» = fallo interno de las reglas (import/sintaxis): ENTORNO, rc 2
+            local out rc=0
+            out=$(python3 -I "$@" 2>&1) || rc=$?
+            printf '%s\n' "$out"
+            if [ "$rc" -eq 1 ] && ! grep -q '^GUARDAS: ROJO' <<<"$out"; then
+              echo "ENTORNO: las reglas fallaron por un error interno, no por un hallazgo" >&2; return 2
+            fi
+            return "$rc"
+          }
+          BASE="origin/${BASE_REF}"
+          if git cat-file -e "${BASE}:ci/guards/rules.py" 2>/dev/null; then
+            mkdir -p "${RUNNER_TEMP}/guards-base"
+            git archive "${BASE}" ci/guards | tar -x -C "${RUNNER_TEMP}/guards-base"
+            run_rules "${RUNNER_TEMP}/guards-base/ci/guards/rules.py" check --repo "$PWD" --base "${BASE}" --no-base-exec
+          else
+            echo "La base aun no tiene ci/guards: solo se ejecutan las reglas del PR"
+          fi
+
+      - name: Guard tests
+        run: python3 -I -m unittest discover -s ci/guards
+
+      - name: Ratchet with the PR rules
+        run: |
+          if ! git diff --quiet "origin/${BASE_REF}...HEAD" -- ci/guards .github/workflows/ci-guards.yml; then
+            echo "::warning::This PR changes the guard rules or their workflow: review the diff (a change that only loosens them passes green)"
+          fi
+          set -euo pipefail
+          run_rules() {  # rc 1 sin «GUARDAS: ROJO» = fallo interno de las reglas (import/sintaxis): ENTORNO, rc 2
+            local out rc=0
+            out=$(python3 -I "$@" 2>&1) || rc=$?
+            printf '%s\n' "$out"
+            if [ "$rc" -eq 1 ] && ! grep -q '^GUARDAS: ROJO' <<<"$out"; then
+              echo "ENTORNO: las reglas fallaron por un error interno, no por un hallazgo" >&2; return 2
+            fi
+            return "$rc"
+          }
+          run_rules ci/guards/rules.py check --base "origin/${BASE_REF}" --no-base-exec

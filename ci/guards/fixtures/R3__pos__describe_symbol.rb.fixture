@@ -1,0 +1,4 @@
+RSpec.describe Aios::Thing, :truncation do
+  it "works" do
+  end
+end

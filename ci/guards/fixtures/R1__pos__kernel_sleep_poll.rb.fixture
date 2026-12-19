@@ -1,0 +1,4 @@
+def wait_done
+  Kernel.sleep 1
+  done?
+end

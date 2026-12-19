@@ -1,0 +1,3 @@
+before(:context) do
+  Rails.cache.write("k", 1)
+end

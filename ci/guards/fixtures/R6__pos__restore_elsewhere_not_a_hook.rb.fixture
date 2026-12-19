@@ -1,0 +1,13 @@
+RSpec.describe Foo do
+  it "restores" do
+    begin
+      ENV["A"] = "1"
+    ensure
+      ENV.delete("A")
+    end
+  end
+
+  it "forgets" do
+    ENV["B"] = "2"
+  end
+end

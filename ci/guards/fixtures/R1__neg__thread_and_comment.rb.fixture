@@ -1,0 +1,5 @@
+releaser = Thread.new { sleep 6; holder.exec("ROLLBACK") }
+sleep 0.5 # without the member lock the other thread would run to completion here
+# The second connection must still be waiting on the lock
+# when the first one commits, so we hold it here briefly.
+sleep 0.2

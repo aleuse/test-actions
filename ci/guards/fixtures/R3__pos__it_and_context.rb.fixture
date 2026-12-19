@@ -1,0 +1,6 @@
+RSpec.describe Foo do
+  context "with threads", truncation: true do
+  end
+  it "inline", :truncation do
+  end
+end

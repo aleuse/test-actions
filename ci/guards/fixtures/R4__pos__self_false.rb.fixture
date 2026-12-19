@@ -1,0 +1,3 @@
+class X < ActiveSupport::TestCase
+  self.use_transactional_tests = false
+end

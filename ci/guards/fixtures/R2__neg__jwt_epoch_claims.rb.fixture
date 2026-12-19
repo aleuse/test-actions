@@ -1,0 +1,2 @@
+payload = { "iss" => client.id, "iat" => Time.now.to_i, "exp" => Time.now.to_i + 60 }
+claims = { iat: Time.now.to_i, nbf: Time.now.to_f }

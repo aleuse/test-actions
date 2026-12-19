@@ -1,0 +1,3 @@
+payload = { "exp" => Time.now.to_i + 60 }
+now = Time.now.to_i
+verify(token, now: now)

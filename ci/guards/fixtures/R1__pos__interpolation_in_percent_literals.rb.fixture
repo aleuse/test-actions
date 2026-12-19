@@ -1,0 +1,3 @@
+a = %Q(slept #{sleep 1})
+b = %W[#{sleep 2} words]
+c = %(#{sleep 3} text)

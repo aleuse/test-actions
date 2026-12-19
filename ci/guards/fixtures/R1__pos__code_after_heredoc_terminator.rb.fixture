@@ -1,0 +1,4 @@
+sql = <<~SQL
+  SELECT 1
+SQL
+sleep 2

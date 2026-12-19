@@ -1,0 +1,1 @@
+elapsed = Time.now.to_i - started # exp: x

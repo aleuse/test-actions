@@ -1,0 +1,1 @@
+ENV.store("AIOS_X", "1")

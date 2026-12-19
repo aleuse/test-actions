@@ -1,0 +1,2 @@
+# guard-ok: poll of a real external process, no clock to freeze
+sleep 0.1 until File.exist?(path)

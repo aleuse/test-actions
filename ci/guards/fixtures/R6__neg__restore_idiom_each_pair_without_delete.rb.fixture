@@ -1,0 +1,3 @@
+previous = ENV.to_h
+ENV["A"] = "1"
+previous.each { |k, v| ENV[k] = v }

@@ -1,0 +1,2 @@
+payload = { "iat" => Time.now.to_i }
+began_at = Time.now.utc

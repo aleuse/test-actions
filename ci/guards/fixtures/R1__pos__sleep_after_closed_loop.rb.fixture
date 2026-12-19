@@ -1,0 +1,5 @@
+deadline = Time.current + 5
+until ready?
+  raise "x" if Time.current > deadline
+end
+sleep 2

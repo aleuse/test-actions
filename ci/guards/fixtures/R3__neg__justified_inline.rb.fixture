@@ -1,0 +1,2 @@
+describe "storage reads", :truncation do # needs committed rows: concurrent connections
+end

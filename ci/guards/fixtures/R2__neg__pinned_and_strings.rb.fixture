@@ -1,0 +1,3 @@
+Timecop.freeze(Time.now) { run }
+travel_to(Time.now) { run }
+puts "Time.now is evil"

@@ -1,0 +1,9 @@
+words = %w[sleep 2 seconds]
+msg = %(please sleep 2 now)
+sql = <<~SQL
+  SELECT 1 -- sleep 2
+  #{"sleep 3"}
+SQL
+text = <<-EOS
+  sleep 4
+  EOS

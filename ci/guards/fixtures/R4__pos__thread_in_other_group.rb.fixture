@@ -1,0 +1,9 @@
+RSpec.describe Foo do
+  describe "races" do
+    it("x") { Thread.new { work }.join }
+  end
+
+  describe "other" do
+    self.use_transactional_tests = false
+  end
+end

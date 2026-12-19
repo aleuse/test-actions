@@ -1,0 +1,10 @@
+RSpec.describe "passkey" do
+  around do |example|
+    with_env("STANDAR_MASTER_PASSKEY" => "secret",
+             "OTHER" => "x") { example.run }
+  end
+
+  it "blank secret" do
+    ENV["STANDAR_MASTER_PASSKEY"] = ""
+  end
+end

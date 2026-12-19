@@ -1,0 +1,8 @@
+RSpec.configure do |config|
+  config.around(:each, :truncation) do |example|
+    example.run
+  end
+end
+# describe Foo, :truncation do
+describe "x", :truncation_like do
+end

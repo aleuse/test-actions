@@ -1,0 +1,6 @@
+RSpec.describe "race" , :truncation do
+  it "x" do
+    t = Thread.new { work }
+    t.join
+  end
+end
