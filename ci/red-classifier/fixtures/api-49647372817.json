@@ -1,0 +1,128 @@
+{
+ "source": "gh run jobs (lectura) recogido en ci-historico 17-dic",
+ "repo": "standar-api",
+ "run_id": 49647372817,
+ "head_sha": "",
+ "jobs": [
+  {
+   "run_attempt": 1,
+   "name": "contract-manifest",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 1,
+   "name": "lint",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 1,
+   "name": "docs_drift",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 1,
+   "name": "security",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 1,
+   "name": "test / RSpec shard 2",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 1,
+   "name": "test / RSpec shard 1",
+   "conclusion": "cancelled"
+  },
+  {
+   "run_attempt": 1,
+   "name": "test / RSpec shard 3",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 1,
+   "name": "test / RSpec shard 6",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 1,
+   "name": "test / RSpec shard 5",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 1,
+   "name": "test / RSpec shard 4",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 1,
+   "name": "test / RSpec",
+   "conclusion": "failure"
+  },
+  {
+   "run_attempt": 1,
+   "name": "test / Reintento de shards",
+   "conclusion": "skipped"
+  },
+  {
+   "run_attempt": 2,
+   "name": "test / RSpec shard 1",
+   "conclusion": "failure"
+  },
+  {
+   "run_attempt": 2,
+   "name": "contract-manifest",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 2,
+   "name": "test / RSpec shard 2",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 2,
+   "name": "test / RSpec shard 6",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 2,
+   "name": "test / RSpec shard 5",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 2,
+   "name": "test / RSpec",
+   "conclusion": "failure"
+  },
+  {
+   "run_attempt": 2,
+   "name": "test / Reintento de shards",
+   "conclusion": "skipped"
+  },
+  {
+   "run_attempt": 2,
+   "name": "lint",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 2,
+   "name": "security",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 2,
+   "name": "test / RSpec shard 4",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 2,
+   "name": "test / RSpec shard 3",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 2,
+   "name": "docs_drift",
+   "conclusion": "success"
+  }
+ ]
+}

@@ -1,0 +1,188 @@
+{
+ "source": "gh run jobs (lectura) recogido en ci-historico 17-dic",
+ "repo": "standar-ai-os",
+ "run_id": 44373672452,
+ "head_sha": "",
+ "jobs": [
+  {
+   "run_attempt": 1,
+   "name": "changes",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 1,
+   "name": "build",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 1,
+   "name": "test",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 1,
+   "name": "migrations",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 1,
+   "name": "lint",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 1,
+   "name": "build-tests",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 1,
+   "name": "security",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 1,
+   "name": "test-integration (shard 2/8)",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 1,
+   "name": "test-integration (shard 6/8)",
+   "conclusion": "failure"
+  },
+  {
+   "run_attempt": 1,
+   "name": "test-integration (shard 7/8)",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 1,
+   "name": "test-integration (shard 1/8)",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 1,
+   "name": "test-integration (shard 5/8)",
+   "conclusion": "failure"
+  },
+  {
+   "run_attempt": 1,
+   "name": "test-integration (shard 8/8)",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 1,
+   "name": "test-integration (shard 4/8)",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 1,
+   "name": "test-integration (shard 3/8)",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 1,
+   "name": "ratchet",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 1,
+   "name": "deploy-staging",
+   "conclusion": "skipped"
+  },
+  {
+   "run_attempt": 1,
+   "name": "ci-summary",
+   "conclusion": "failure"
+  },
+  {
+   "run_attempt": 2,
+   "name": "changes",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 2,
+   "name": "build-tests",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 2,
+   "name": "test-integration (shard 6/8)",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 2,
+   "name": "test-integration (shard 5/8)",
+   "conclusion": "failure"
+  },
+  {
+   "run_attempt": 2,
+   "name": "migrations",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 2,
+   "name": "build",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 2,
+   "name": "test-integration (shard 1/8)",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 2,
+   "name": "test-integration (shard 2/8)",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 2,
+   "name": "test-integration (shard 7/8)",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 2,
+   "name": "test-integration (shard 4/8)",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 2,
+   "name": "test-integration (shard 3/8)",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 2,
+   "name": "test-integration (shard 8/8)",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 2,
+   "name": "lint",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 2,
+   "name": "test",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 2,
+   "name": "security",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 2,
+   "name": "ratchet",
+   "conclusion": "success"
+  },
+  {
+   "run_attempt": 2,
+   "name": "deploy-staging",
+   "conclusion": "skipped"
+  },
+  {
+   "run_attempt": 2,
+   "name": "ci-summary",
+   "conclusion": "failure"
+  }
+ ]
+}

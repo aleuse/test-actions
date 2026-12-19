@@ -1,0 +1,454 @@
+name: CI
+
+on:
+  push:
+    branches: ["exp/b0/**"]
+  pull_request:
+    branches: ["exp/b0-base"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.run_attempt }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # D-14 (apagado): los jobs lint y security de este workflow, y los shards de rspec.yml, corren en ubuntu-24.04-arm solo con la
+  # variable de repo CI_ARM=on (sin definir = ubuntu-24.04 como siempre). plan, ci-gate, contract-manifest y el agregador RSpec se quedan en x64
+  # (1 minuto cada uno: no hay ahorro y son los checks requeridos); docs_drift también (≈5 min por PR: ahorro ≈ 0,005 USD). Lista de compatibilidad y variables: docs/ci.md.
+  # Decide si el CI corre (.github/scripts/ci-plan.sh). Con vars.CI_GATING sin definir corre todo, como siempre.
+  # El push a main nunca se omite (la omisión de la suite en develop* se decide en deploy.yml).
+  plan:
+    name: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # estado vivo del PR en un re-run (ci-trigger.yml) y D-08: ci-docs-only-pr.sh lee pulls/{n} y pulls/{n}/files (repo privado)
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+      reason: ${{ steps.plan.outputs.reason }}
+      consume: ${{ steps.plan.outputs.consume }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          # Cono: `.github/` trae también .github/ci-docs-only-paths.txt (D-08) además de scripts/.
+          sparse-checkout: .github/scripts
+
+      - name: Live PR state (re-run requested by ci-trigger.yml)
+        id: live
+        if: github.event_name == 'pull_request' && github.run_attempt > 1 && vars.CI_GATING == 'on'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: bash .github/scripts/ci-trigger.sh live
+
+      # D-08 (apagado salvo vars.CI_DOCS_ONLY=on): ¿el diff COMPLETO del PR es solo documentación segura? Falla cerrado (false) ante cualquier error.
+      - name: Docs-only check (PR diff)
+        id: docs
+        if: ${{ vars.CI_DOCS_ONLY == 'on' && github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: bash .github/scripts/ci-docs-only-pr.sh >> "$GITHUB_OUTPUT"
+
+      - name: Decide
+        id: plan
+        env:
+          CI_DOCS_ONLY: ${{ vars.CI_DOCS_ONLY }}
+          DOCS_ONLY: ${{ steps.docs.outputs.docs_only }}
+          EVENT_NAME: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_USER: ${{ github.event.pull_request.user.login }}
+          LABEL: ${{ github.event.label.name }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          RERUN: ${{ github.run_attempt > 1 && 'true' || '' }}
+          LIVE_DRAFT: ${{ steps.live.outputs.draft }}
+          LIVE_LABELS: ${{ steps.live.outputs.labels }}
+          CI_GATING: ${{ vars.CI_GATING }}
+          CI_GATING_HUMANS: ${{ vars.CI_GATING_HUMANS }}
+        run: bash .github/scripts/ci-plan.sh
+
+  lint:
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && vars.CI_STATIC != 'on'
+    timeout-minutes: 10
+    runs-on: ${{ vars.CI_ARM == 'on' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    env:
+      RUBOCOP_CACHE_ROOT: tmp/rubocop
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+
+      - name: Prepare RuboCop cache
+        uses: actions/cache@v6
+        env:
+          DEPENDENCIES_HASH: ${{ hashFiles('.ruby-version', '**/.rubocop.yml', '**/.rubocop_todo.yml', 'Gemfile.lock') }}
+        with:
+          path: ${{ env.RUBOCOP_CACHE_ROOT }}
+          key: rubocop-${{ runner.os }}${{ runner.arch == 'ARM64' && '-arm64' || '' }}-${{ env.DEPENDENCIES_HASH }}-${{ github.ref_name == github.event.repository.default_branch && github.run_id || 'default' }}
+          restore-keys: |
+            rubocop-${{ runner.os }}${{ runner.arch == 'ARM64' && '-arm64' || '' }}-${{ env.DEPENDENCIES_HASH }}-
+
+      - name: Lint code for consistent style
+        run: bin/rubocop -f github
+
+  security:
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && vars.CI_STATIC != 'on'
+    timeout-minutes: 10
+    runs-on: ${{ vars.CI_ARM == 'on' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+
+      - name: Brakeman (high confidence warnings only)
+        run: bin/brakeman --confidence-level 1 --quiet --no-pager --exit-on-warn --exit-on-error
+
+      - name: Bundler audit
+        run: bin/bundler-audit check --update
+
+  # RSpec runs for pull requests only. On push to main, deploy.yml runs the same
+  # suite as its own gate (its build and migrations need: [quality-gate, test]), so
+  # running it here as well only doubled the runner time per push. deploy.yml does
+  # not read this workflow's results.
+  #
+  # El caller corre SIEMPRE que el evento es un PR: si se omitiera, el contexto requerido `test / RSpec` quedaría «Expected».
+  # La decisión del plan viaja en `plan_run`; rspec.yml omite los shards y su agregador `RSpec` acepta ese caso.
+  test:
+    needs: plan
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    uses: ./.github/workflows/rspec.yml
+    with:
+      plan_run: ${{ needs.plan.outputs.run }}
+    permissions:
+      contents: read
+      pull-requests: read # rspec.yml lee las etiquetas vivas del PR (T-05)
+
+  docs_drift:
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && vars.CI_STATIC != 'on'
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: mirror.gcr.io/pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      RAILS_ENV: test
+      DATABASE_URL_TEST: postgres://postgres:postgres@localhost:5432/standar_api_test
+      DISABLE_SPRING: "1"
+      DEVISE_JWT_SECRET_KEY: ci-non-secret-test-key-only-used-for-signing-tokens-in-rspec
+      AWS_ACCESS_KEY_ID: ci-stub-access-key
+      AWS_SECRET_ACCESS_KEY: ci-stub-secret
+      AWS_REGION: us-east-1
+      AWS_S3_BUCKET: ci-stub-bucket
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Install system deps (libvips for image_processing)
+        run: bash .github/scripts/install-libvips.sh
+
+      - name: Install 7-Zip (the project archive request spec opens the real ZIP with it)
+        run: bash .github/scripts/install-7zip.sh
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+
+      - name: Prepare test DB
+        run: bin/rails db:test:prepare
+
+      # The schema-load hook runs before these roles exist, so its grants are skipped there. Create the roles
+      # (NOLOGIN, no password: they only need to exist as grantees), re-apply the ACL, then verify it is exact.
+      - name: Create AIOS function ACL roles and verify the ACL
+        run: |
+          psql "$DATABASE_URL_TEST" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $r$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aios_dispatcher') THEN CREATE ROLE aios_dispatcher NOLOGIN NOSUPERUSER; END IF; END $r$;
+          DO $r$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rails_app') THEN CREATE ROLE rails_app NOLOGIN NOSUPERUSER; END IF; END $r$;
+          SQL
+          bin/rails aios:function_acl:apply
+          bin/rails aios:function_acl:verify
+
+      - name: Regenerate swagger.yaml (request specs only)
+        env:
+          PATTERN: spec/requests/**/*_spec.rb
+        run: bundle exec rake rswag:specs:swaggerize
+
+      - name: Fail if swagger.yaml has drifted
+        run: |
+          if ! git diff --exit-code -- swagger/v1/swagger.yaml; then
+            echo "::error::swagger/v1/swagger.yaml is out of sync with request specs."
+            echo "Run: PATTERN='spec/requests/**/*_spec.rb' bundle exec rake rswag:specs:swaggerize and commit the result."
+            exit 1
+          fi
+
+  # ---------------------------------------------------------------------------
+  # STA-212 jobs (ws/ci). All three are INERT until their content exists: they
+  # pass without doing work and print why. Do not remove the gates; each job
+  # says what is still missing.
+  # ---------------------------------------------------------------------------
+
+  # Verifies every contract manifest (frozen fixtures that other repos copy).
+  # Manifests live next to the files they list, paths relative to the manifest.
+  # Today there are none (CF-3/CF-4 add them), so this passes.
+  # TODO(CF-3/CF-4): also compare against the copies in standar-ai-service and
+  # standar-insurance-app (needs a cross-repo checkout; each repo has its own
+  # contract-manifest job and a shared hash is compared in the integration PRs).
+  contract-manifest:
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && vars.CI_STATIC != 'on'
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Verify MANIFEST.sha256 files
+        run: |
+          mapfile -t manifests < <(find spec/fixtures lib/programs -name MANIFEST.sha256 2>/dev/null | sort)
+          if [ "${#manifests[@]}" -eq 0 ]; then
+            echo "No MANIFEST.sha256 found yet (contract fixtures arrive with CF-3/CF-4); nothing to verify."
+            exit 0
+          fi
+          status=0
+          for manifest in "${manifests[@]}"; do
+            echo "== $manifest"
+            case "$manifest" in
+              # Root-relative by design (it pins files under config/aios and spec/fixtures; see spec/contracts/aios_shared_vectors_spec.rb).
+              spec/fixtures/aios/vectors/MANIFEST.sha256) sha256sum -c "$manifest" || status=1 ;;
+              *) (cd "$(dirname "$manifest")" && sha256sum -c MANIFEST.sha256) || status=1 ;;
+            esac
+          done
+          exit $status
+
+  # ---------------------------------------------------------------------------
+  # D-11 + T-06 (APAGADO: solo corre con vars.CI_STATIC=on; con la variable sin definir los cuatro jobs de arriba corren como siempre).
+  # Fusiona lint + security + docs_drift + contract-manifest en un job (un runner, una instalación de Ruby, un redondeo de minuto) y pone
+  # primero lo más rápido y más barato de romper: docs_drift (≈25 s, el rojo de drift llega antes que cualquier RSpec) y contract-manifest.
+  # Veredicto idéntico: los pasos `run` son los mismos, byte a byte, que los de los cuatro jobs (lo prueba ci-static.test.sh) y un paso
+  # que falla corta el job, igual que el OR de los cuatro.
+  #
+  # BLOQUEADO POR RULESET DEL DUEÑO: en `main` los checks requeridos son `lint`, `security`, `docs_drift` y `test / RSpec`. Con CI_STATIC=on esos
+  # tres jobs se omiten y GitHub cuenta un job omitido como éxito: un `static` rojo NO bloquearía el merge a main. Antes de activar, el dueño
+  # debe cambiar el ruleset «Protect main» (añadir `static` o `ci-gate`, retirar `lint`/`security`/`docs_drift`) en el mismo paso. No se
+  # renombra ningún job existente. Mientras tanto `ci-gate` (paso «Static jobs ran») vuelve rojo un run con CI_STATIC=on y `static` != success.
+  # ---------------------------------------------------------------------------
+  static:
+    name: static
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && vars.CI_STATIC == 'on'
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: mirror.gcr.io/pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      RAILS_ENV: test
+      DATABASE_URL_TEST: postgres://postgres:postgres@localhost:5432/standar_api_test
+      DISABLE_SPRING: "1"
+      DEVISE_JWT_SECRET_KEY: ci-non-secret-test-key-only-used-for-signing-tokens-in-rspec
+      AWS_ACCESS_KEY_ID: ci-stub-access-key
+      AWS_SECRET_ACCESS_KEY: ci-stub-secret
+      AWS_REGION: us-east-1
+      AWS_S3_BUCKET: ci-stub-bucket
+      RUBOCOP_CACHE_ROOT: tmp/rubocop
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      # --- 1a. contract-manifest (sha256sum, <1 s, no necesita Ruby ni BD: va justo tras el checkout) ---
+      - name: Verify MANIFEST.sha256 files
+        run: |
+          mapfile -t manifests < <(find spec/fixtures lib/programs -name MANIFEST.sha256 2>/dev/null | sort)
+          if [ "${#manifests[@]}" -eq 0 ]; then
+            echo "No MANIFEST.sha256 found yet (contract fixtures arrive with CF-3/CF-4); nothing to verify."
+            exit 0
+          fi
+          status=0
+          for manifest in "${manifests[@]}"; do
+            echo "== $manifest"
+            case "$manifest" in
+              # Root-relative by design (it pins files under config/aios and spec/fixtures; see spec/contracts/aios_shared_vectors_spec.rb).
+              spec/fixtures/aios/vectors/MANIFEST.sha256) sha256sum -c "$manifest" || status=1 ;;
+              *) (cd "$(dirname "$manifest")" && sha256sum -c MANIFEST.sha256) || status=1 ;;
+            esac
+          done
+          exit $status
+
+      - name: Install system deps (libvips for image_processing)
+        run: bash .github/scripts/install-libvips.sh
+
+      - name: Install 7-Zip (the project archive request spec opens the real ZIP with it)
+        run: bash .github/scripts/install-7zip.sh
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+
+      # --- 1b. docs_drift (≈25 s; el rojo de drift llega antes que cualquier RSpec) ---
+      - name: Prepare test DB
+        run: bin/rails db:test:prepare
+
+      # The schema-load hook runs before these roles exist, so its grants are skipped there. Create the roles
+      # (NOLOGIN, no password: they only need to exist as grantees), re-apply the ACL, then verify it is exact.
+      - name: Create AIOS function ACL roles and verify the ACL
+        run: |
+          psql "$DATABASE_URL_TEST" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $r$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aios_dispatcher') THEN CREATE ROLE aios_dispatcher NOLOGIN NOSUPERUSER; END IF; END $r$;
+          DO $r$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rails_app') THEN CREATE ROLE rails_app NOLOGIN NOSUPERUSER; END IF; END $r$;
+          SQL
+          bin/rails aios:function_acl:apply
+          bin/rails aios:function_acl:verify
+
+      - name: Regenerate swagger.yaml (request specs only)
+        env:
+          PATTERN: spec/requests/**/*_spec.rb
+        run: bundle exec rake rswag:specs:swaggerize
+
+      - name: Fail if swagger.yaml has drifted
+        run: |
+          if ! git diff --exit-code -- swagger/v1/swagger.yaml; then
+            echo "::error::swagger/v1/swagger.yaml is out of sync with request specs."
+            echo "Run: PATTERN='spec/requests/**/*_spec.rb' bundle exec rake rswag:specs:swaggerize and commit the result."
+            exit 1
+          fi
+
+      # --- 3. lint ---
+      - name: Prepare RuboCop cache
+        uses: actions/cache@v6
+        env:
+          DEPENDENCIES_HASH: ${{ hashFiles('.ruby-version', '**/.rubocop.yml', '**/.rubocop_todo.yml', 'Gemfile.lock') }}
+        with:
+          path: ${{ env.RUBOCOP_CACHE_ROOT }}
+          key: rubocop-${{ runner.os }}-${{ env.DEPENDENCIES_HASH }}-${{ github.ref_name == github.event.repository.default_branch && github.run_id || 'default' }}
+          restore-keys: |
+            rubocop-${{ runner.os }}-${{ env.DEPENDENCIES_HASH }}-
+
+      - name: Lint code for consistent style
+        run: bin/rubocop -f github
+
+      # --- 4. security ---
+      - name: Brakeman (high confidence warnings only)
+        run: bin/brakeman --confidence-level 1 --quiet --no-pager --exit-on-warn --exit-on-error
+
+      - name: Bundler audit
+        run: bin/bundler-audit check --update
+
+  # Único check que mira el gating: verde si el CI corrió y pasó, o si no correr es legítimo (borrador, etiqueta ajena tras un head ya
+  # probado); rojo si un PR listo no tiene corrida de CI en su head (añade la etiqueta ci:run). Corre siempre.
+  ci-gate:
+    name: ci-gate
+    needs: [plan, lint, security, test, docs_drift, contract-manifest, static]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: write
+      statuses: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: State of the checks already on this head
+        id: head
+        if: needs.plan.outputs.run == 'false' && needs.plan.outputs.reason != 'docs-only' && github.event_name == 'pull_request'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # Jobs reales, nunca el agregador `test / RSpec` (un run no-op lo dejaba en success) ni este run. Ancla: los 6 shards en success.
+          CI_CHECKS: static,lint,security,test / RSpec shard 1,test / RSpec shard 2,test / RSpec shard 3,test / RSpec shard 4,test / RSpec shard 5,test / RSpec shard 6,docs_drift,contract-manifest
+          CI_ANCHOR: test / RSpec shard 1,test / RSpec shard 2,test / RSpec shard 3,test / RSpec shard 4,test / RSpec shard 5,test / RSpec shard 6
+        run: echo "state=$(bash .github/scripts/ci-tree-status.sh head-state)" >> "$GITHUB_OUTPUT"
+
+      # Lección R2-B1: un job requerido omitido cuenta como éxito. Con run=true los jobs estáticos que corresponden al modo (CI_STATIC) deben
+      # estar en success; si no, el veredicto sale rojo aunque nadie haya fallado.
+      - name: Static jobs ran
+        id: static
+        env:
+          PLAN_RUN: ${{ needs.plan.outputs.run }}
+          CI_STATIC: ${{ vars.CI_STATIC }}
+          R_LINT: ${{ needs.lint.result }}
+          R_SECURITY: ${{ needs.security.result }}
+          R_DOCS_DRIFT: ${{ needs.docs_drift.result }}
+          R_CONTRACT: ${{ needs.contract-manifest.result }}
+          R_STATIC: ${{ needs.static.result }}
+        run: bash .github/scripts/ci-static-expect.sh | tee -a "$GITHUB_OUTPUT"
+
+      - name: Verdict
+        id: verdict
+        env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          PLAN_RUN: ${{ needs.plan.outputs.run }}
+          PLAN_REASON: ${{ needs.plan.outputs.reason }}
+          NEEDS_RESULTS: ${{ join(needs.*.result, ' ') }} ${{ steps.static.outputs.extra }}
+          HEAD_STATE: ${{ steps.head.outputs.state }}
+          CI_GATING: ${{ vars.CI_GATING }}
+          DRAFT_RED: ${{ vars.CI_GATING_DRAFT_RED }}
+        run: |
+          bash .github/scripts/ci-tree-status.sh verdict | tee -a "$GITHUB_OUTPUT"
+          grep -E '^message=' "$GITHUB_OUTPUT" | tail -1 | sed 's/^message=/ci-gate: /' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Consume the ci:run label
+        if: ${{ !cancelled() && needs.plan.outputs.consume == 'true' }}
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        # Dependabot and fork tokens are read-only: warn (visible, not fatal) instead of failing the gate.
+        run: gh api -X DELETE "repos/$REPO/issues/$PR/labels/ci%3Arun" >/dev/null || echo "::warning::ci:run label not consumed (read-only token or already removed)"
+
+      - name: Publish the tested tree
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.plan.outputs.run == 'true' && steps.verdict.outputs.state == 'success' }}
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          MERGE_SHA: ${{ github.sha }}
+        run: bash .github/scripts/ci-tree-status.sh publish || echo "::warning::tested-tree not published (read-only token?)"
+
+      - name: Fail when the verdict is red
+        if: steps.verdict.outputs.state != 'success'
+        env:
+          MESSAGE: ${{ steps.verdict.outputs.message }}
+        run: echo "::error::$MESSAGE" && exit 1

@@ -1,0 +1,58 @@
+name: ARM paired (sandbox)
+
+# D-14 · arnés de prueba pareada x64/arm64 para el SANDBOX PÚBLICO (minutos gratis). INERTE en el repo real: solo corre si la variable de repo
+# ARM_PAIRED=on y el repo es público; sin ellas todos los jobs se omiten sin gastar un minuto. Se dispara a mano, una corrida por arquitectura:
+#   bash .github/scripts/arm-paired-run.sh run <owner/sandbox> arm-paired.yml <rama> 10
+# (lanza K=10 corridas x64 y 10 arm64 sobre el mismo SHA, espera, y emite el informe con los criterios: arm <= 1,2x y 0 diferencias de veredicto).
+# Cubre los jobs que CI_ARM mueve a arm: los 6 shards de RSpec (rspec.yml, el mismo archivo que usa el CI), lint y security (copias de ci.yml).
+run-name: paired ${{ inputs.runner_arch }}
+
+on:
+  push:
+    branches: ["exp/b0/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arm-paired-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  rspec:
+    name: rspec
+    if: vars.ARM_PAIRED == 'on' && github.event.repository.private == false
+    uses: ./.github/workflows/rspec.yml
+    with:
+      runner_arch: ${{ inputs.runner_arch }}
+    permissions:
+      contents: read
+      pull-requests: read # rspec.yml (T-05) lo pide en el nivel superior; un llamado no puede pedir más que su llamador
+
+  # Copias de los jobs `lint` y `security` de ci.yml (si cambian allí, actualizar aquí).
+  lint:
+    name: lint
+    if: vars.ARM_PAIRED == 'on' && github.event.repository.private == false
+    runs-on: ${{ inputs.runner_arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    env:
+      RUBOCOP_CACHE_ROOT: tmp/rubocop
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+      - run: bin/rubocop -f github
+
+  security:
+    name: security
+    if: vars.ARM_PAIRED == 'on' && github.event.repository.private == false
+    runs-on: ${{ inputs.runner_arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+      - run: bin/brakeman --confidence-level 1 --quiet --no-pager --exit-on-warn --exit-on-error
+      - run: bin/bundler-audit check --update

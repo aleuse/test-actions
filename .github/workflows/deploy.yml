@@ -1,0 +1,268 @@
+name: 🚀 Rails API Deploy
+
+on:
+  push:
+    branches: ["exp/b0/**"]
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  id-token: write # Essential for OIDC
+  contents: read # Required for checkout
+
+jobs:
+  # 0. Plan (D-05). Solo fuera de main: el deploy a produccion no se toca. Con vars.TREE_SKIP sin definir (o != 'on') el resultado es
+  # siempre run=true y todo corre como hasta ahora. Con TREE_SKIP=on, en un push a develop* cuyo arbol ya paso la suite en su PR
+  # (estado `tested-tree` publicado por ci-gate), se omite la suite RSpec; lint, build, migraciones y deploy siguen igual.
+  plan:
+    name: plan
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: read
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Is this tree already tested in its PR?
+        id: tested
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/develop') && vars.TREE_SKIP == 'on'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: echo "tested=$(bash .github/scripts/ci-tree-status.sh tested)" >> "$GITHUB_OUTPUT"
+
+      - name: Decide
+        id: plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          TREE_SKIP: ${{ startsWith(github.ref, 'refs/heads/develop') && vars.TREE_SKIP || '' }}
+          TESTED: ${{ steps.tested.outputs.tested }}
+        run: bash .github/scripts/ci-plan.sh
+
+  # 1. Quality Control
+  quality-gate:
+    name: Lint & Security
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+
+      - name: Lint code for consistent style
+        run: bin/rubocop -f github
+
+      - name: Brakeman (high confidence warnings only)
+        run: bin/brakeman --confidence-level 1 --quiet --no-pager --exit-on-warn --exit-on-error
+
+      - name: Bundler audit
+        run: bin/bundler-audit check --update
+
+  # 2. RSpec Suite. No corre en main: el codigo que llega a main ya paso la suite completa en el PR de promocion
+  # (develop -> main) y antes en los PR de origen; repetirla solo retrasaba el deploy a produccion. En develop* se
+  # mantiene (las ramas no tienen proteccion, y un push directo no pasa por un PR).
+  # Tambien se omite en un push a develop* cuyo arbol ya paso la suite (plan.outputs.run == 'false', solo con TREE_SKIP=on).
+  test:
+    name: RSpec
+    needs: plan
+    if: github.ref != 'refs/heads/main' && needs.plan.outputs.run == 'true'
+    uses: ./.github/workflows/rspec.yml
+    with:
+      # D-14: la suite que habilita el despliegue corre siempre en x64, la arquitectura de producción (Fargate x86_64), aunque CI_ARM=on.
+      runner_arch: x64
+    permissions:
+      contents: read
+      pull-requests: read # rspec.yml lee las etiquetas vivas del PR (T-05)
+
+  # 3. Build and Push to ECR
+  build:
+    name: Build and Push
+    needs: [plan, quality-gate, test]
+    # `test` queda omitido en main (por eso el `if` explicito: un needs omitido omitiria el build). Fuera de main los tests
+    # son OBLIGATORIOS: un shard cancelado (timeout) o fallido deja `needs.test.result` distinto de success y NO se despliega.
+    # `!failure()` no basta: un needs `cancelled` no cuenta como failure, y el run 46532875132 desplego con un shard cancelado.
+    # Unica excepcion fuera de main: `plan` decidio explicitamente `run == 'false'` (TREE_SKIP=on y arbol ya probado en su PR); un plan
+    # caido deja la salida vacia y la suite sigue siendo obligatoria. El estado de `plan` no cuenta en main (alli esta omitido).
+    if: ${{ !cancelled() && needs.quality-gate.result == 'success' && (needs.test.result == 'success' || (needs.test.result == 'skipped' && (github.ref == 'refs/heads/main' || needs.plan.outputs.run == 'false'))) }}
+    runs-on: ubuntu-24.04
+    environment: ${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }}
+    outputs:
+      image: ${{ steps.build-image.outputs.image }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Configure AWS credentials (via OIDC)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ github.ref == 'refs/heads/main' && vars.AWS_ROLE_PRODUCTION || vars.AWS_ROLE_STAGING }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build, tag, and push image to Amazon ECR
+        id: build-image
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          # Build for Fargate architecture (x86_64)
+          docker build --platform linux/amd64 -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG .
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+          echo "image=$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" >> $GITHUB_OUTPUT
+
+  # 4. Database Migrations
+  migrations:
+    name: Run Database Migrations
+    needs: [build]
+    # Solo con el build exitoso (si build se omite o falla por los tests, no se migra ni se despliega).
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-24.04
+    environment: ${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Configure AWS credentials (via OIDC)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ github.ref == 'refs/heads/main' && vars.AWS_ROLE_PRODUCTION || vars.AWS_ROLE_STAGING }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Render temporary task definition for migration
+        id: render-migration-def
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: ecs/standar-api-${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }}.json
+          container-name: api-container
+          image: ${{ needs.build.outputs.image }}
+
+      - name: Run Migration Task
+        run: |
+          # Register and run task definition
+          TASK_DEF_ARN=$(aws ecs register-task-definition --cli-input-json file://${{ steps.render-migration-def.outputs.task-definition }} --query "taskDefinition.taskDefinitionArn" --output text)
+
+          TASK_ARN=$(aws ecs run-task \
+            --cluster ${{ vars.ECS_CLUSTER }} \
+            --task-definition $TASK_DEF_ARN \
+            --overrides '{"containerOverrides": [{"name": "api-container", "command": ["bundle", "exec", "rails", "db:migrate"]}]}' \
+            --launch-type FARGATE \
+            --network-configuration '{"awsvpcConfiguration":{"subnets":["${{ vars.VPC_PRIVATE_SUBNET_ID }}"],"securityGroups":["${{ vars.ECS_SECURITY_GROUP_ID }}"],"assignPublicIp":"DISABLED"}}' \
+            --query "tasks[0].taskArn" --output text)
+
+          echo "Waiting for migration to complete (Task: $TASK_ARN)..."
+          aws ecs wait tasks-stopped --cluster ${{ vars.ECS_CLUSTER }} --tasks $TASK_ARN
+
+          DESCRIBE_OUTPUT=$(aws ecs describe-tasks --cluster ${{ vars.ECS_CLUSTER }} --tasks $TASK_ARN)
+          EXIT_CODE=$(echo $DESCRIBE_OUTPUT | jq -r '.tasks[0].containers[0].exitCode')
+          STOPPED_REASON=$(echo $DESCRIBE_OUTPUT | jq -r '.tasks[0].stoppedReason')
+          TASK_ID=$(echo $TASK_ARN | awk -F'/' '{print $NF}')
+
+          echo ""
+          echo "=== Task Status ==="
+          echo "Exit Code: $EXIT_CODE"
+          echo "Stopped Reason: $STOPPED_REASON"
+
+          # Fetch and display CloudWatch logs
+          echo ""
+          echo "=== CloudWatch Logs ==="
+          aws logs get-log-events \
+            --log-group-name "/ecs/standar-api-${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }}" \
+            --log-stream-name "ecs/$TASK_ID" \
+            --start-from-head \
+            --query 'events[*].message' \
+            --output text || echo "(No logs found yet)"
+
+          if [ "$EXIT_CODE" = "null" ] || [ "$EXIT_CODE" != "0" ]; then
+            echo ""
+            echo "❌ ERROR: Migrations failed."
+            exit 1
+          fi
+          echo ""
+          echo "✅ Migrations completed successfully."
+
+  # 5. Deployment
+  deploy:
+    name: Deploy API
+    needs: [build, migrations]
+    # Solo con build y migraciones exitosos.
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.migrations.result == 'success' }}
+    runs-on: ubuntu-24.04
+    environment: ${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Configure AWS credentials (via OIDC)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ github.ref == 'refs/heads/main' && vars.AWS_ROLE_PRODUCTION || vars.AWS_ROLE_STAGING }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Render task definition
+        id: render-task-def
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: ecs/standar-api-${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }}.json
+          container-name: api-container
+          image: ${{ needs.build.outputs.image }}
+
+      - name: Update ECS Service
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.render-task-def.outputs.task-definition }}
+          service: ${{ vars.ECS_SERVICE }}
+          cluster: ${{ vars.ECS_CLUSTER }}
+          wait-for-service-stability: true
+
+  # 6. Deploy Sidekiq Worker (same image, different command/service)
+  deploy-worker:
+    name: Deploy Sidekiq Worker
+    needs: [build, migrations]
+    # Solo con build y migraciones exitosos.
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.migrations.result == 'success' }}
+    runs-on: ubuntu-24.04
+    environment: ${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Configure AWS credentials (via OIDC)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ github.ref == 'refs/heads/main' && vars.AWS_ROLE_PRODUCTION || vars.AWS_ROLE_STAGING }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Render worker task definition
+        id: render-worker-def
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: ecs/standar-worker-${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }}.json
+          container-name: worker-container
+          image: ${{ needs.build.outputs.image }}
+
+      - name: Update Worker ECS Service
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.render-worker-def.outputs.task-definition }}
+          service: ${{ vars.ECS_WORKER_SERVICE }}
+          cluster: ${{ vars.ECS_CLUSTER }}
+          wait-for-service-stability: true

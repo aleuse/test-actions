@@ -1,0 +1,103 @@
+name: CI nightly
+
+# D-16 (apagado) · CI nocturno completo con alcance mínimo (V3 §D-16, L-1921-8). INERTE: sin la variable de repo CI_NIGHTLY=on todos los jobs se
+# omiten sin gastar un minuto. Reglas del alcance mínimo:
+#   - corre SOLO si hubo commits en develop desde el último nocturno verde (nightly-should-run.sh; ante la duda corre);
+#   - suites completas, sin selector de tests afectados ni omisión por árbol ya probado: las 6 shards de RSpec (rspec.yml, el mismo archivo del CI)
+#     y bundler-audit (ambos dependen de `decide`: una noche sin commits omite ambos; un aviso de seguridad nuevo se ve en el siguiente nocturno con
+#     commits o lanzado a mano con `force`; si se quiere vigilar avisos sin commits, `audit` tendría que salir de la guarda: decisión del dueño);
+#   - NO ejecuta e2e contra staging (el smoke de staging es del pipeline de despliegue), ni los :pdf_e2e (ya tienen su propio nocturno, pdf-e2e.yml);
+#   - un nocturno rojo tiene dueño y plazo: ver docs/ci.md (D-16) (propuesta de CODEOWNERS; sin dueño es ruido).
+# Los schedule solo corren desde la rama por defecto: este archivo tiene que estar en main para dispararse. Prueba el SHA de origin/develop que decide `decide`.
+run-name: nightly ${{ github.event_name }}
+
+on:
+  push:
+    branches: ["exp/b0/**"]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ci-nightly
+  cancel-in-progress: false
+
+jobs:
+  decide:
+    name: decide
+    if: vars.CI_NIGHTLY == 'on' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+      reason: ${{ steps.decide.outputs.reason }}
+      head: ${{ steps.decide.outputs.head }}
+      last_green: ${{ steps.decide.outputs.last_green }}
+    steps:
+      - name: Checkout code (historial completo para comparar SHAs)
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Were there commits on develop since the last green nightly?
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: develop
+          WORKFLOW: ci-nightly.yml
+          LAST_GREEN_MODE: artifact
+          FORCE: ${{ inputs.force }}
+        run: bash .github/scripts/nightly-should-run.sh | tee -a "$GITHUB_STEP_SUMMARY"
+
+  rspec:
+    name: rspec
+    needs: decide
+    if: needs.decide.outputs.run == 'true'
+    uses: ./.github/workflows/rspec.yml
+    with:
+      ref: ${{ needs.decide.outputs.head }}
+      # el nocturno completo prueba la arquitectura de producción (Fargate x86_64) aunque CI_ARM=on; el input lo honra rspec.yml (D-14)
+      runner_arch: x64
+    permissions:
+      contents: read
+      pull-requests: read # rspec.yml (T-05) lo pide en el nivel superior; un llamado no puede pedir más que su llamador
+
+  audit:
+    name: audit
+    needs: decide
+    if: needs.decide.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.decide.outputs.head }}
+      - uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+      - run: bin/bundler-audit check --update
+
+  # Registra el SHA verde para el siguiente nocturno: el probado si corrió y todo pasó; el anterior si se omitió (no hubo commits).
+  record:
+    name: record
+    needs: [decide, rspec, audit]
+    if: always() && needs.decide.result == 'success' && (needs.decide.outputs.run == 'false' || (needs.rspec.result == 'success' && needs.audit.result == 'success'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Write the green SHA
+        env:
+          RAN: ${{ needs.decide.outputs.run }}
+          HEAD: ${{ needs.decide.outputs.head }}
+          LAST: ${{ needs.decide.outputs.last_green }}
+        run: |
+          set -euo pipefail
+          if [ "$RAN" = true ]; then echo "$HEAD" > sha; else echo "$LAST" > sha; fi
+          grep -Eq '^[0-9a-f]{40}$' sha
+          echo "nightly green at $(cat sha)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nightly-green
+          path: sha
+          retention-days: 90
