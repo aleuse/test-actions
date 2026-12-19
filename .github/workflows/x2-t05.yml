@@ -1,0 +1,61 @@
+name: x2-t05
+# Reproduce el paso T-05 de rspec.yml (api) VERBATIM (mismo `if`, env y run) sobre un shard_files.txt sintetico (la lista de specs real no existe aqui).
+on:
+  pull_request:
+    branches: [exp/g-base]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  shards:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+      - name: Synthetic shard list
+        run: |
+          printf '%s\n' spec/models/a_spec.rb spec/db/aios_function_acl_schema_load_spec.rb spec/requests/b_spec.rb spec/db/migrate/20261116120000_create_aios_dispatch_functions_spec.rb > shard_files.txt
+          echo "labels(payload)=${{ toJSON(github.event.pull_request.labels.*.name) }}" | tr '\n' ' '; echo
+      # ---- T-05 verbatim (rspec.yml) ----
+      - name: Drop db-gated specs when the PR diff does not touch the database layer
+        if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci-full')
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # `ci-full` puesta tras abrir/empujar no está en el payload (sin `labeled` en el trigger; el re-run reutiliza el payload): se lee en vivo; sin lectura => corren.
+          if [ "$(bash .github/scripts/db-gated-live-label.sh)" = full ]; then
+            echo "db-gated specs: run (ci-full present live, or labels unreadable: fail closed)" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git fetch --no-tags --depth=1 origin "$BASE_SHA" || true
+          ruby .github/scripts/db_gated_specs.rb changed "$BASE_SHA" > changed_files.txt || : > changed_files.txt
+          ruby .github/scripts/db_gated_specs.rb filter shard_files.txt changed_files.txt | tee -a "$GITHUB_STEP_SUMMARY"
+      # ---- fin T-05 ----
+      - name: RESULT shard_files.txt
+        if: always()
+        run: |
+          echo "RESULT-SPECS: $(grep -c . shard_files.txt) archivos: $(tr '\n' ' ' < shard_files.txt)"
+          echo "RESULT-CHANGED: $(tr '\n' ' ' < changed_files.txt 2>/dev/null)"
+          echo "ruby=$(ruby -v)"; git log -1 --format='HEAD=%H parents=%P'; echo "depth=$(git rev-list --count HEAD)"
+      - name: CTRL-a base inexistente (fail cerrado esperado -> run)
+        if: always()
+        env: { BASE_SHA: "0000000000000000000000000000000000000001", GH_TOKEN: "${{ github.token }}" }
+        run: |
+          printf '%s\n' spec/models/a_spec.rb spec/db/aios_function_acl_schema_load_spec.rb > shard_files.txt
+          git fetch --no-tags --depth=1 origin "$BASE_SHA" || echo "(fetch fallo como se esperaba)"
+          ruby .github/scripts/db_gated_specs.rb changed "$BASE_SHA" > changed_files.txt || : > changed_files.txt
+          ruby .github/scripts/db_gated_specs.rb filter shard_files.txt changed_files.txt | sed 's/^/CTRL-a: /'
+      - name: CTRL-b token invalido en lectura viva (fail cerrado esperado -> full)
+        if: always()
+        env: { GH_TOKEN: "ghs_invalido", REPO: "${{ github.repository }}", PR: "${{ github.event.pull_request.number }}" }
+        run: echo "CTRL-b: $(bash .github/scripts/db-gated-live-label.sh)"
+      - name: CTRL-c sin PR/REPO (fail cerrado)
+        if: always()
+        run: echo "CTRL-c: $(env -u REPO -u PR bash .github/scripts/db-gated-live-label.sh)"
+      - name: CTRL-d etiqueta con mayusculas CI-Full en vivo
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", PR: "${{ github.event.pull_request.number }}" }
+        run: echo "CTRL-d (lectura viva ahora): $(bash .github/scripts/db-gated-live-label.sh)"
