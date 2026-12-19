@@ -1,0 +1,43 @@
+# D-06 plan B · estado `tree-fresh` (fase 2). «Rama al dia SOLO cuando el arbol difiere», sin cola de merge (que en repos privados del plan `team` no esta
+# disponible segun la documentacion; ver README D-06). APAGADO: sin la variable TREE_FRESH=on el job se omite (no factura) y NO se publica ningun estado.
+# Dos disparos: (1) PR abierto/actualizado -> estado del PR; (2) push a la base (develop|main|…): la base se movio, se recalcula el estado de TODOS los PR
+# abiertos contra esa base (un solo job por push). Publica el contexto `tree-fresh` por statuses; se vuelve requerido solo con el ruleset de tree-fresh (dueño).
+# pull_request_target + push: usa este archivo de la rama base; sin checkout del PR. Idéntico en api/os/front (prueba de hash).
+name: tree-fresh
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+  push:
+    branches: [exp/l-base]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write
+concurrency:
+  group: tree-fresh-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  tree-fresh:
+    name: tree-fresh
+    if: vars.TREE_FRESH == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Script desde la rama base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Publicar tree-fresh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = pull_request_target ]; then bash .github/scripts/tree-fresh.sh publish "$REPO" "$PR"
+          else bash .github/scripts/tree-fresh.sh sweep "$REPO" "$BASE"; fi
