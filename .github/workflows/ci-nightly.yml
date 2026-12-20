@@ -7,7 +7,7 @@ name: CI nightly
 #     y bundler-audit (ambos dependen de `decide`: una noche sin commits omite ambos; un aviso de seguridad nuevo se ve en el siguiente nocturno con
 #     commits o lanzado a mano con `force`; si se quiere vigilar avisos sin commits, `audit` tendría que salir de la guarda: decisión del dueño);
 #   - NO ejecuta e2e contra staging (el smoke de staging es del pipeline de despliegue), ni los :pdf_e2e (ya tienen su propio nocturno, pdf-e2e.yml);
-#   - un nocturno rojo tiene dueño y plazo: ver state/devx-17dic/tanda-fase2/D-16/README.md (propuesta de CODEOWNERS; sin dueño es ruido).
+#   - un nocturno rojo tiene dueño y plazo: ver docs/ci.md (D-16) (propuesta de CODEOWNERS; sin dueño es ruido).
 # Los schedule solo corren desde la rama por defecto: este archivo tiene que estar en main para dispararse. Prueba el SHA de origin/develop que decide `decide`.
 run-name: nightly ${{ github.event_name }}
 
@@ -32,7 +32,7 @@ concurrency:
 jobs:
   decide:
     name: decide
-    if: vars.CI_NIGHTLY == 'on' && github.ref_name == github.event.repository.default_branch
+    if: (vars.CI_NIGHTLY == 'on' || (vars.CI_PROFILE != 'legacy' && vars.CI_NIGHTLY != 'off')) && github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -56,7 +56,6 @@ jobs:
           FORCE: ${{ inputs.force }}
         run: bash .github/scripts/nightly-should-run.sh | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # SANDBOX: en lugar de rspec.yml (suite real) y bundler-audit se usan dos jobs de prueba equivalentes en estructura (dependen de decide).
   rspec:
     name: rspec
     needs: decide
@@ -101,3 +100,4 @@ jobs:
           name: nightly-green
           path: sha
           retention-days: 90
+

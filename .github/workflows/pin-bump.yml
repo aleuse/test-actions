@@ -1,13 +1,14 @@
 # T-13 · drift check diario de pines agents<->os<->gateway y `pin-bump` (PR BORRADOR de AIOS_AGENTS_SHA). Solo `schedule` y `workflow_dispatch`.
-# INERTE POR DEFECTO: sin la variable de repo `CI_PIN_BUMP` no arranca ningun job.
-#   CI_PIN_BUMP sin definir / off : nada (0 minutos).
+# FLUJO NUEVO POR DEFECTO (L-1936): sin la variable `CI_PIN_BUMP` corre el modo `dry-run` (solo lectura); `CI_PROFILE=legacy` = inerte como antes (ci-profile.sh).
+#   CI_PIN_BUMP=off (o legacy sin variable) : nada (0 minutos).
+#   CI_PIN_BUMP sin definir               : como dry-run (clase B: necesita revisar el alcance de AIOS_ENGINE_REPO_TOKEN, O6b; sin el secreto el informe sale rc 2, nunca «sin deriva»).
 #   CI_PIN_BUMP=dry-run           : jobs `drift` y `plan` (solo lectura, sin credenciales persistidas): informe y plan en el Step Summary; NO abre PR, NO empuja, NO escribe.
 #   CI_PIN_BUMP=on                : ademas el job `apply` (unico con permisos de escritura) abre UN PR borrador (rama agent/pin-bump-agents-<sha8>) con solo la linea AIOS_AGENTS_SHA.
 # Los tres jobs exigen `github.ref == rama por defecto`: un `workflow_dispatch` lanzado desde OTRA rama no corre (esa rama podria traer otro workflow/script y
 # veria el token). Un `schedule` corre siempre en la rama por defecto.
 # El pin del GATEWAY nunca se bumpea solo (Cargo.lock del motor, intencion del pin no documentada): solo se informa.
 # El PR lo crea GITHUB_TOKEN (requiere «Allow GitHub Actions to create and approve pull requests» en el repo: accion del dueño; sin ello `apply` falla visible y la
-# siguiente corrida solo reintenta el PR). Un PR hecho con GITHUB_TOKEN no dispara CI: hace falta otro token o reabrirlo (decision del dueño).
+# siguiente corrida solo reintenta el PR). Un PR hecho con GITHUB_TOKEN SI crea el run de CI (sandbox 19-dic: el 1.º ejecuto, el 2.º quedo en `action_required`, esperando aprobacion): ver docs/ci.md (decision de token del dueño).
 # Logica y pruebas: scripts/ci/pin_drift.py, scripts/ci/test_pin_drift.py (docs/ci.md, seccion T-13).
 name: Pin drift y pin-bump (T-13)
 
@@ -25,7 +26,7 @@ concurrency:
 
 jobs:
   drift:
-    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && (vars.CI_PIN_BUMP == 'on' || vars.CI_PIN_BUMP == 'dry-run') }}
+    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && (vars.CI_PIN_BUMP == 'on' || vars.CI_PIN_BUMP == 'dry-run' || (vars.CI_PIN_BUMP == '' && vars.CI_PROFILE != 'legacy')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -35,7 +36,17 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: OBSERVACION D0048 (anadido en el sandbox) credenciales persistidas tras el checkout
+        run: |
+          n=$(git config --local --get-all http.https://github.com/.extraheader | wc -l | tr -d ' ' || true)
+          echo "D0048-OBS job=drift extraheader_lineas=$n"
+          if grep -rqs "AUTHORIZATION" .git/config; then echo "D0048-OBS drift .git/config CONTIENE AUTHORIZATION"; else echo "D0048-OBS drift .git/config sin AUTHORIZATION"; fi
       # El token de solo lectura de los repos hermanos entra SOLO en el env de pasos que ejecutan un script de la rama por defecto.
+      - name: Validar interruptores (CI_PROFILE, CI_PIN_BUMP)
+        env:
+          CI_PROFILE: ${{ vars.CI_PROFILE }}
+          CI_PIN_BUMP: ${{ vars.CI_PIN_BUMP }}
+        run: bash .github/scripts/ci-profile.sh check
       - name: Drift de pines (solo lectura)
         env:
           GH_TOKEN: ${{ secrets.AIOS_ENGINE_REPO_TOKEN || github.token }}
@@ -45,7 +56,7 @@ jobs:
 
   plan:
     needs: drift
-    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && (vars.CI_PIN_BUMP == 'on' || vars.CI_PIN_BUMP == 'dry-run') }}
+    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && (vars.CI_PIN_BUMP == 'on' || vars.CI_PIN_BUMP == 'dry-run' || (vars.CI_PIN_BUMP == '' && vars.CI_PROFILE != 'legacy')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -55,6 +66,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: OBSERVACION D0048 (anadido en el sandbox) credenciales persistidas tras el checkout
+        run: |
+          n=$(git config --local --get-all http.https://github.com/.extraheader | wc -l | tr -d ' ' || true)
+          echo "D0048-OBS job=plan extraheader_lineas=$n"
+          if grep -rqs "AUTHORIZATION" .git/config; then echo "D0048-OBS plan .git/config CONTIENE AUTHORIZATION"; else echo "D0048-OBS plan .git/config sin AUTHORIZATION"; fi
       - name: Plan del bump (DRY-RUN, solo lectura)
         env:
           GH_TOKEN: ${{ secrets.AIOS_ENGINE_REPO_TOKEN || github.token }}
@@ -85,3 +101,17 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/ci/pin_drift.py bump --repo-root . --os-repo "$GITHUB_REPOSITORY" --apply --base "$DEFAULT_BRANCH" --json "$RUNNER_TEMP/bump-apply.json" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # CONTROL positivo (anadido en el sandbox): checkout por defecto (persist-credentials true) => el extraheader SI debe verse; demuestra que la sonda detecta.
+  control:
+    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: OBSERVACION D0048 control
+        run: |
+          n=$(git config --local --get-all http.https://github.com/.extraheader | wc -l | tr -d ' ' || true)
+          echo "D0048-OBS job=control extraheader_lineas=$n"

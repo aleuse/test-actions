@@ -24,8 +24,8 @@ import re
 import subprocess
 import sys
 
-AGENTS_REPO = "aleuse/test-actions"  # SANDBOX: el repo real es Standar-ai/standar-agents
-GATEWAY_REPO = "aleuse/test-actions"  # SANDBOX: el repo real es Standar-ai/standar-ai-gateway
+AGENTS_REPO = "aleuse/test-actions"
+GATEWAY_REPO = "aleuse/test-actions"
 SHA = re.compile(r"^[0-9a-f]{40}$")
 RAW = "Accept: application/vnd.github.raw+json"
 
@@ -221,7 +221,8 @@ RAMA_RE = re.compile(r"^agent/pin-bump-agents-[0-9a-f]{8}$")
 
 
 def fetch_sha(a, ref):
-    git(a.repo_root, "fetch", "-q", "origin", ref)
+    # NB-C: siempre RAMAS (refs/heads/<nombre>): con un tag homonimo `git fetch origin <nombre>` resuelve el tag y se validaria el commit equivocado
+    git(a.repo_root, "fetch", "-q", "origin", f"refs/heads/{ref}")
     return git(a.repo_root, "rev-parse", "FETCH_HEAD").stdout.strip()
 
 
@@ -263,14 +264,15 @@ def limpiar_ramas_viejas(a, rama_actual, base_sha):
                 continue
             if ficheros_vs_base(a, base_sha, tip) != ["ci/pins.env"]:
                 continue
-            git(a.repo_root, "push", "-q", "origin", "--delete", nombre)
+            git(a.repo_root, "push", "-q", "origin", "--delete", f"refs/heads/{nombre}")
             print(f"limpieza: rama vieja del bot borrada: {nombre}")
         except Fallo as e:
             print(f"limpieza: {nombre} no se pudo evaluar/borrar ({e})", file=sys.stderr)
 
 
 def aplicar(a, plan):
-    if os.environ.get("CI_PIN_BUMP") != "on":
+    # F1: `vars.CI_PIN_BUMP == 'on'` (job apply del YAML) no distingue mayusculas ni recorta: el script decide igual (on/ON/On/oN; `on `/yes/vacio no)
+    if os.environ.get("CI_PIN_BUMP") not in ("on", "ON", "On", "oN"):
         raise Fallo("--apply exige CI_PIN_BUMP=on (variable de activacion del dueño; con otro valor solo se admite dry-run)", rc=4)
     rama = plan["rama"]
     if git(a.repo_root, "status", "--porcelain", "--", "ci/pins.env").stdout.strip():
