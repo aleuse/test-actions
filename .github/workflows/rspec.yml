@@ -127,6 +127,7 @@ jobs:
         run: |
           echo "files: $(tr '\n' ' ' < shard_files.txt)"
           test ! -e pilot/FAIL_SHARD_${{ matrix.shard }}
+          [ ! -e pilot/FLAKY_SHARD_${{ matrix.shard }} ] || [ "$GITHUB_RUN_ATTEMPT" -gt 1 ]
   gated:
     name: RSpec db-gated specs
     if: inputs.plan_run == 'true' && inputs.only_gated == 'true'
@@ -157,4 +158,3 @@ jobs:
           fi
           test "$GATED_RESULT" = skipped || exit 1
           test "$SHARDS_RESULT" = "success" || { test "$SHARDS_RESULT" = "skipped" && test "$PLAN_RUN" = "false"; }
-
