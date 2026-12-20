@@ -18,7 +18,7 @@ jobs:
   classify:
     # failure: siempre. success: solo reintentos (run_attempt > 1); el paso `decide` comprueba que el intento 1 tuvo un job real fallido
     # (consulta de solo lectura) para que el intermitente PURO emita veredicto sin ejecutarse en re-runs verdes sin rojo previo.
-    if: ${{ vars.CI_RED_CLASSIFIER == 'on' && (github.event.workflow_run.conclusion == 'failure' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.run_attempt > 1)) }}
+    if: ${{ (vars.CI_RED_CLASSIFIER == 'on' || (vars.CI_PROFILE != 'legacy' && vars.CI_RED_CLASSIFIER != 'off')) && (github.event.workflow_run.conclusion == 'failure' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.run_attempt > 1)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     continue-on-error: true
@@ -59,7 +59,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 ci/red-classifier/clasifica.py jobs "$RUNNER_TEMP/rojos/jobs.json" > "$RUNNER_TEMP/rojos/veredicto.json"
-          echo "SANDBOX-VEREDICTO: $(tr -d '\n ' < "$RUNNER_TEMP/rojos/veredicto.json")"  # SANDBOX: observabilidad (el Step Summary no se lee por API); unica diferencia con la integradora
+          echo "VEREDICTO-ECO(sandbox) $(tr -d '\n ' < "$RUNNER_TEMP/rojos/veredicto.json")"
           {
             echo "## Clasificacion de rojos (run ${RUN_ID}, intentos ${LAST_ATTEMPT})"
             echo '```json'
