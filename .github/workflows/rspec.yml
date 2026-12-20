@@ -1,40 +1,160 @@
-# Sandbox D-01: imita el caller reusable de standar-api (contexto requerido `test / RSpec`). Los shards solo corren con plan_run=true.
-name: RSpec (reusable)
+name: RSpec
+
 on:
   workflow_call:
     inputs:
+      # D-16: SHA (o ref) a probar; vacío = el del caller, como siempre. El nocturno corre desde la rama por defecto pero prueba develop.
+      ref:
+        type: string
+        default: ''
+      # Decisión del job `plan` del caller (ci.yml): 'false' = el gating decidió no correr el CI en este evento (los shards se omiten y
+      # el agregador RSpec lo acepta); vacío = plan caído (el agregador queda rojo). Por defecto 'true': deploy.yml no la pasa.
       plan_run:
         type: string
-        required: true
+        default: 'true'
+      # D-14 (apagado): '' = lo decide la variable de repo CI_ARM (sin definir = ubuntu-24.04); 'x64' o 'arm64' fuerzan la arquitectura de los
+      # shards (el arnés pareado del sandbox y deploy.yml, que fija x64 porque Fargate de producción es x86_64).
+      runner_arch:
+        type: string
+        default: ''
+      # D-05 optimización (T-05 × TREE_SKIP, solo el push a develop*): 'true' = el árbol ya pasó en su PR TODO salvo las 2 specs filtradas (marcador `tested-tree-partial`, deploy.yml `plan`);
+      # los shards se omiten y el job `gated` corre SOLO esas 2 specs. Cualquier otro valor (vacío por defecto) = la suite completa de siempre.
+      only_gated:
+        type: string
+        default: ''
+    # T-05 × TREE_SKIP (L-1936): estado de las 2 specs lentas POR SHARD (`kept` = se ejecutaron todas las del shard, `dropped` = se saltaron, `unknown` = no se pudo saber). ci-gate las
+    # junta (DB_GATED_STATES) y solo publica `tested-tree` COMPLETO si los 6 dicen `kept`; si no, `partial:<arbol>` y el push a develop corre la suite completa (ci-tree-status.sh).
+    outputs:
+      s1: { value: "${{ jobs.shards.outputs.s1 }}" }
+      s2: { value: "${{ jobs.shards.outputs.s2 }}" }
+      s3: { value: "${{ jobs.shards.outputs.s3 }}" }
+      s4: { value: "${{ jobs.shards.outputs.s4 }}" }
+      s5: { value: "${{ jobs.shards.outputs.s5 }}" }
+      s6: { value: "${{ jobs.shards.outputs.s6 }}" }
+
 permissions:
   contents: read
+  pull-requests: read # T-05: lee las etiquetas vivas del PR (ci-full)
+
+# The suite runs in parallel shards. Each shard is one matrix job with its own
+# Postgres and Redis, and runs the spec files that .github/scripts/rspec_shards.rb
+# assigns to it (balanced by recorded file times). The final job below keeps the
+# name "RSpec": the required check "test / RSpec" stays the same name and now
+# passes only when every shard passed.
 jobs:
-  shard:
-    name: shard ${{ matrix.n }}
-    if: inputs.plan_run == 'true'
+  shards:
+    name: RSpec shard ${{ matrix.shard }}
+    if: inputs.plan_run == 'true' && inputs.only_gated != 'true'
+    # Cada leg de la matriz escribe SOLO su `s<N>` (nombres distintos: no hay conflicto de fusion entre legs). Un output que no llega = vacio = parcial (fail-cerrado).
+    outputs:
+      s1: ${{ steps.dbstate.outputs.s1 }}
+      s2: ${{ steps.dbstate.outputs.s2 }}
+      s3: ${{ steps.dbstate.outputs.s3 }}
+      s4: ${{ steps.dbstate.outputs.s4 }}
+      s5: ${{ steps.dbstate.outputs.s5 }}
+      s6: ${{ steps.dbstate.outputs.s6 }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # Target: a shard finishes in about 10 minutes. The job limit is a backstop for a stalled runner; the OS-level `timeout`
+    # in the RSpec step fires first (a stall that freezes the whole Ruby process also freezes Ruby's own Timeout).
+    # Por familia de rama (base del PR o ref del push): develop/main 20 min (con los pesos refrescados el shard dura ~8-13 min; un congelamiento
+    # de VM cuesta 20 y no 35 min); develop-avance y el resto 30 (sus shards tardan hasta ~26 min).
+    timeout-minutes: ${{ contains(fromJSON('["develop","main"]'), github.event_name == 'pull_request' && github.base_ref || github.ref_name) && 20 || 30 }}
     strategy:
-      fail-fast: false # sandbox T-08: con fail-fast un shard rojo cancela al otro y el clasificador ve «cancelled» en vez de rojo
+      fail-fast: false
       matrix:
-        n: [1, 2]
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Select this shard's spec files (SANDBOX: sustituye a rspec_shards.rb)
+        run: |
+          if [ "${{ matrix.shard }}" = 1 ]; then printf '%s\n' spec/models/a_spec.rb spec/db/aios_function_acl_schema_load_spec.rb spec/requests/b_spec.rb spec/db/migrate/20261116120000_create_aios_dispatch_functions_spec.rb > shard_files.txt
+          else printf '%s\n' spec/models/s${{ matrix.shard }}_spec.rb > shard_files.txt; fi
+          cat shard_files.txt
+      - name: Drop db-gated specs when the PR diff does not touch the database layer
+        id: dropdb
+        if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci-full') && (vars.CI_DB_GATED == 'on' || (vars.CI_PROFILE != 'legacy' && vars.CI_DB_GATED != 'off'))
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # `ci-full` puesta tras abrir/empujar no está en el payload (sin `labeled` en el trigger; el re-run reutiliza el payload): se lee en vivo; sin lectura => corren.
+          if [ "$(bash .github/scripts/db-gated-live-label.sh)" = full ]; then
+            echo "db-gated specs: run (ci-full present live, or labels unreadable: fail closed)" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "state=kept" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch --no-tags --depth=1 origin "$BASE_SHA" || true
+          # F5: `base.sha` del payload puede ir por delante de la base sobre la que GitHub calculó el merge de prueba; con el padre 1 del merge (`--depth=2` de HEAD trae los
+          # padres del checkout superficial) el diff es solo lo del PR. Si el merge no es el de este head, el script usa BASE_SHA como antes.
+          git fetch --no-tags --depth=2 origin "$(git rev-parse HEAD)" || true   # solo los padres de HEAD (sin refspec traería las 748 ramas: +29 MiB, ~2 s por shard)
+          ruby .github/scripts/db_gated_specs.rb changed "$BASE_SHA" "$HEAD_SHA" > changed_files.txt || : > changed_files.txt
+          ruby .github/scripts/db_gated_specs.rb filter shard_files.txt changed_files.txt | tee -a "$GITHUB_STEP_SUMMARY" > filter_out.txt
+          cat filter_out.txt
+          # `filter` imprime «db-gated specs: run (…)» o «db-gated specs: skip (… dropped N from this shard)»: solo `skip` con N>0 cuenta como saltadas; cualquier otra salida => unknown (parcial)
+          case "$(cat filter_out.txt)" in
+            "db-gated specs: skip"*)
+              n=$(sed -n 's/.*dropped \([0-9][0-9]*\) from this shard.*/\1/p' filter_out.txt)
+              if [ -z "$n" ]; then echo "state=unknown" >> "$GITHUB_OUTPUT"      # formato inesperado: parcial (fail-cerrado)
+              elif [ "$n" = 0 ]; then echo "state=kept" >> "$GITHUB_OUTPUT"       # este shard no contiene las specs lentas: nada se salto aqui
+              else echo "state=dropped" >> "$GITHUB_OUTPUT"; fi ;;
+            "db-gated specs: run"*) echo "state=kept" >> "$GITHUB_OUTPUT" ;;
+            *) echo "state=unknown" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      # T-05 × TREE_SKIP: estado de ESTE shard. Paso omitido (push/dispatch/nocturno, ci-full en el payload o CI_DB_GATED=off) = se ejecutan todas las specs => kept.
+      # Paso ejecutado sin estado reconocible => unknown (ci-gate lo trata como parcial).
+      - name: Record db-gated state of this shard
+        id: dbstate
+        if: always()
+        env:
+          OUTCOME: ${{ steps.dropdb.outcome }}
+          STATE: ${{ steps.dropdb.outputs.state }}
+        run: |
+          case "$OUTCOME:$STATE" in
+            skipped:) s=kept ;;
+            success:kept) s=kept ;;
+            success:dropped) s=dropped ;;
+            *) s=unknown ;;
+          esac
+          echo "s${{ matrix.shard }}=$s" >> "$GITHUB_OUTPUT"
+      - name: Run RSpec (SANDBOX: sustituye a bundle exec rspec)
+        run: |
+          echo "files: $(tr '\n' ' ' < shard_files.txt)"
+          test ! -e pilot/FAIL_SHARD_${{ matrix.shard }}
+  gated:
+    name: RSpec db-gated specs
+    if: inputs.plan_run == 'true' && inputs.only_gated == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - name: Fail when the pilot asks for a red head
-        run: test ! -e pilot/FAIL
-      - name: Intermittent failure on the first attempt only, shard 1 (T-08 test)
-        run: test ! -e pilot/FLAKY || [ "${{ matrix.n }}" != 1 ] || [ "$GITHUB_RUN_ATTEMPT" -gt 1 ]
-      - name: Deterministic failure, shard 2 only (T-08 test)
-        run: test ! -e pilot/FAIL2 || [ "${{ matrix.n }}" != 2 ]
-  RSpec:
+      - run: ruby .github/scripts/db_gated_specs.rb list
+  rspec:
     name: RSpec
-    needs: shard
+    needs: [shards, gated]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Aggregate
+      - name: All RSpec shards passed
         env:
-          SHARDS: ${{ needs.shard.result }}
+          SHARDS_RESULT: ${{ needs.shards.result }}
+          GATED_RESULT: ${{ needs.gated.result }}
           PLAN_RUN: ${{ inputs.plan_run }}
-        run: test "$SHARDS" = success || { test "$SHARDS" = skipped && test "$PLAN_RUN" = false; }
+          ONLY_GATED: ${{ inputs.only_gated }}
+        run: |
+          echo "RSpec shards result: $SHARDS_RESULT, gated result: $GATED_RESULT (plan_run='$PLAN_RUN', only_gated='$ONLY_GATED')"
+          # D-05 optimización: con only_gated=true los shards DEBEN estar omitidos y el job gated en success (cualquier otra combinación es roja).
+          if [ "$PLAN_RUN" = true ] && [ "$ONLY_GATED" = true ]; then
+            test "$GATED_RESULT" = success && test "$SHARDS_RESULT" = skipped
+            exit $?
+          fi
+          test "$GATED_RESULT" = skipped || exit 1
+          test "$SHARDS_RESULT" = "success" || { test "$SHARDS_RESULT" = "skipped" && test "$PLAN_RUN" = "false"; }
+
