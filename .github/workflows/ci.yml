@@ -1,17 +1,27 @@
-# Sandbox D-01: reproduce la mecánica de los CI reales (plan + shards + agregador ci-gate + caller reusable `test / RSpec`) sin su coste.
-# Idéntico en lo que importa a standar-insurance-app / standar-api: mismos triggers (SIN labeled/ready_for_review), mismo plan/ci-gate.
-# El job de prueba falla si existe pilot/FAIL (así el piloto fabrica un head rojo). Para el control negativo (§ caso C7) añade
-# `workflow_dispatch:` bajo `on:` SOLO en la rama de ese caso (el script lo hace; no lo dejes en la rama por defecto).
 name: CI
+
 on:
   pull_request:
-  push:
-    branches: [main]
+    branches: [main, sta-212/int-fe, pf-base-front]  # SANDBOX: se anade la base de prueba
+    # Tipos por defecto (opened, synchronize, reopened), idénticos a la base (L-1928). NO añadir `labeled`/`ready_for_review`: un run no-op de
+    # esos eventos crea una suite NUEVA del workflow con los agregadores omitidos (= Success) y puede dejar mergeable un head rojo.
+    # D-01 (gating con `ci:run`): con vars.CI_GATING=on los reanuda `ci-trigger.yml` (diseño B2): al pasar a «listo» o al etiquetar `ci:run`
+    # re-ejecuta (`gh run rerun`) el run `pull_request` de ESTE workflow en el mismo head; el plan lee el estado vivo del PR (paso «Live PR
+    # state»). No usa workflow_dispatch: sus checks NO satisfacen un check requerido (doc de GitHub, troubleshooting-required-status-checks).
+    # Precondiciones de activación: `ci-gate` requerido en la protección de rama, etiqueta `ci:run` creada y ci-trigger.yml en la rama base.
+
+# En `main` nunca se cancela (D-10); en PRs un push nuevo cancela el run anterior.
+# run_attempt en el grupo (D0395, paridad con api/os): un re-run de un run viejo no cancela el run activo más nuevo.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.run_attempt }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
 jobs:
   plan:
     name: plan
@@ -25,26 +35,62 @@ jobs:
       run: ${{ steps.plan.outputs.run }}
       reason: ${{ steps.plan.outputs.reason }}
       consume: ${{ steps.plan.outputs.consume }}
+      # Interruptores resueltos UNA vez (ci-profile.sh resolve): los pasos de lint dependen del perfil sin repetir expresiones.
+      profile: ${{ steps.switches.outputs.profile }}
+      static: ${{ steps.switches.outputs.static }}
+      secret_scan: ${{ steps.switches.outputs.secret_scan }}
     steps:
       - uses: actions/checkout@v7
         with:
           sparse-checkout: .github/scripts
-      - name: Live PR state (re-run requested by ci-trigger.yml)
-        id: live
-        if: github.event_name == 'pull_request' && github.run_attempt > 1 && vars.CI_GATING == 'on'
+      # Flujo nuevo POR DEFECTO (L-1936): valida TODOS los interruptores UNA vez. CI_PROFILE inválido (`legacy `, typo) o un override raro (`on `, `yes`) = plan ROJO visible,
+      # nunca un apagado/encendido en silencio (ci-profile.sh; tabla de defaults en docs/ci.md). `CI_PROFILE=legacy` = rollback total.
+      - name: Validate CI switches (CI_PROFILE + overrides)
+        id: switches
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-        run: bash .github/scripts/ci-trigger.sh live
-      - name: Is this tree already tested in its PR? (D-05)
+          CI_PROFILE: ${{ vars.CI_PROFILE }}
+          CI_GATING: ${{ vars.CI_GATING }}
+          CI_GATING_DRAFT_RED: ${{ vars.CI_GATING_DRAFT_RED }}
+          TREE_SKIP: ${{ vars.TREE_SKIP }}
+          CI_DOCS_ONLY: ${{ vars.CI_DOCS_ONLY }}
+          CI_STATIC: ${{ vars.CI_STATIC }}
+          CI_NIGHTLY: ${{ vars.CI_NIGHTLY }}
+          CI_RED_CLASSIFIER: ${{ vars.CI_RED_CLASSIFIER }}
+          CI_JUNIT: ${{ vars.CI_JUNIT }}
+          GROUPED_ONLY: ${{ vars.GROUPED_ONLY }}
+          INTEGRATOR_QUOTA: ${{ vars.INTEGRATOR_QUOTA }}
+          CI_GUARDS: ${{ vars.CI_GUARDS }}
+          CI_DB_GATED: ${{ vars.CI_DB_GATED }}
+          CI_PIN_BUMP: ${{ vars.CI_PIN_BUMP }}
+          CI_ARM: ${{ vars.CI_ARM }}
+          ARM_PAIRED: ${{ vars.ARM_PAIRED }}
+          TREE_FRESH: ${{ vars.TREE_FRESH }}
+          CI_VITEST_NOISOLATE: ${{ vars.CI_VITEST_NOISOLATE }}
+          CI_SHARDS6: ${{ vars.CI_SHARDS6 }}
+          CI_FUSE_STATIC: ${{ vars.CI_FUSE_STATIC }}
+          CI_TEST_FROM_ARTIFACT: ${{ vars.CI_TEST_FROM_ARTIFACT }}
+          CI_NIGHTLY_WATCH: ${{ vars.CI_NIGHTLY_WATCH }}
+          CI_PIN_BUMP_CLEANUP: ${{ vars.CI_PIN_BUMP_CLEANUP }}
+          CI_AUDIT_NIGHTLY: ${{ vars.CI_AUDIT_NIGHTLY }}
+          CI_SECRET_SCAN: ${{ vars.CI_SECRET_SCAN }}
+        run: bash .github/scripts/ci-profile.sh resolve
+      - name: Is this tree already tested in its PR?
         id: tested
-        if: github.event_name == 'push' && vars.TREE_SKIP == 'on'
+        if: github.event_name == 'push' && (vars.TREE_SKIP == 'on' || (vars.CI_PROFILE != 'legacy' && vars.TREE_SKIP != 'off'))
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: echo "tested=$(bash .github/scripts/ci-tree-status.sh tested)" >> "$GITHUB_OUTPUT"
+      - name: Live PR state (re-run requested by ci-trigger.yml)
+        id: live
+        if: github.event_name == 'pull_request' && github.run_attempt > 1 && (vars.CI_GATING == 'on' || (vars.CI_PROFILE != 'legacy' && vars.CI_GATING != 'off'))
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: bash .github/scripts/ci-trigger.sh live
+
       - name: Decide
         id: plan
         env:
@@ -59,28 +105,153 @@ jobs:
           LIVE_DRAFT: ${{ steps.live.outputs.draft }}
           LIVE_LABELS: ${{ steps.live.outputs.labels }}
           CI_GATING: ${{ vars.CI_GATING }}
-          CI_GATING_HUMANS: ${{ vars.CI_GATING_HUMANS }}
+          CI_PROFILE: ${{ vars.CI_PROFILE }}
+          # D-02 universal: la exencion de ramas de integracion (main/develop*) exige cabeza en ESTE repo (un fork puede llamar `main` a su rama)
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPO: ${{ github.repository }}
           TREE_SKIP: ${{ vars.TREE_SKIP }}
           TESTED: ${{ steps.tested.outputs.tested }}
         run: bash .github/scripts/ci-plan.sh
+
+  lint:
+    name: Lint
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: SANDBOX paso de producto sustituido (lint)
+        run: test ! -e pilot/FAIL_LINT && echo synthetic-lint-ok
+  type-check:
+    name: Type-check
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && !(vars.CI_STATIC == 'on' || (vars.CI_PROFILE != 'legacy' && vars.CI_STATIC != 'off'))
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: SANDBOX paso de producto sustituido (type-check)
+        run: test ! -e pilot/FAIL_TYPE_CHECK && echo synthetic-type-check-ok
+  test-shards:
+    name: Test shard ${{ matrix.shard }}/3
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run vitest shard (SANDBOX sustituye a vitest run)
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          mkdir -p reports
+          red=0
+          [ -e pilot/FAIL_SHARD_$SHARD ] && red=1
+          [ -e pilot/FLAKY_SHARD_$SHARD ] && [ "$GITHUB_RUN_ATTEMPT" = 1 ] && red=1
+          if [ $red = 1 ]; then body='<failure message="boom"/>'; else body=''; fi
+          printf '<testsuites><testsuite name="s%s" tests="2"><testcase classname="shard%s" name="estable"/><testcase classname="shard%s" name="inestable">%s</testcase></testsuite></testsuites>\n' "$SHARD" "$SHARD" "$SHARD" "$body" > reports/vitest-shard-$SHARD.xml
+          exit $red
+      - name: Upload vitest JUnit (shard)
+        if: ${{ always() && (vars.CI_JUNIT == 'on' || (vars.CI_PROFILE != 'legacy' && vars.CI_JUNIT != 'off')) }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: vitest-junit-shard-${{ matrix.shard }}-a${{ github.run_attempt }}
+          path: reports/vitest-shard-${{ matrix.shard }}.xml
+          retention-days: 3
+          if-no-files-found: ignore
   test:
-    needs: plan
-    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-    uses: ./.github/workflows/rspec.yml
-    with:
-      plan_run: ${{ needs.plan.outputs.run }}
-  # D-05 (sandbox): en un push a main la «suite» solo corre si el plan decide run=true (TREE_SKIP=on y arbol ya probado => se omite).
-  suite:
-    name: suite
-    needs: plan
-    if: github.event_name == 'push' && needs.plan.outputs.run == 'true'
+    name: Test
+    needs: [plan, test-shards]
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - run: echo "suite completa sobre ${{ github.sha }}" && sleep 5
+      # Skipped shards are fine only when `plan` decided not to run the CI; ci-gate judges that case.
+      - name: All shards passed
+        env:
+          SHARDS: ${{ needs.test-shards.result }}
+          PLAN_RUN: ${{ needs.plan.outputs.run }}
+        run: test "$SHARDS" = "success" || { test "$SHARDS" = "skipped" && test "$PLAN_RUN" = "false"; }
+
+  build:
+    name: Build
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: SANDBOX paso de producto sustituido (build)
+        run: test ! -e pilot/FAIL_BUILD && echo synthetic-build-ok
+  contract:
+    name: Contract (types match spec)
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && !(vars.CI_STATIC == 'on' || (vars.CI_PROFILE != 'legacy' && vars.CI_STATIC != 'off'))
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: SANDBOX paso de producto sustituido (contract)
+        run: test ! -e pilot/FAIL_CONTRACT && echo synthetic-contract-ok
+  contract-api:
+    name: Contract (compatible with API)
+    needs: plan
+    # Dependabot and fork PRs cannot read Actions secrets; a skipped job counts as passing.
+    if: needs.plan.outputs.run == 'true' && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: SANDBOX paso de producto sustituido (contract-api)
+        run: test ! -e pilot/FAIL_CONTRACT_API && echo synthetic-contract-api-ok
+  audit:
+    name: Audit (prod, high+)
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && !(vars.CI_STATIC == 'on' || (vars.CI_PROFILE != 'legacy' && vars.CI_STATIC != 'off'))
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: SANDBOX paso de producto sustituido (audit)
+        run: test ! -e pilot/FAIL_AUDIT && echo synthetic-audit-ok
+  contract-manifest:
+    name: Contract manifest
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && !(vars.CI_STATIC == 'on' || (vars.CI_PROFILE != 'legacy' && vars.CI_STATIC != 'off'))
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: SANDBOX paso de producto sustituido (contract-manifest)
+        run: test ! -e pilot/FAIL_CONTRACT_MANIFEST && echo synthetic-contract-manifest-ok
+  e2e-stubbed:
+    name: e2e (stubbed)
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    timeout-minutes: 22
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: SANDBOX paso de producto sustituido (e2e-stubbed)
+        run: test ! -e pilot/FAIL_E2E_STUBBED && echo synthetic-e2e-stubbed-ok
+  static:
+    name: static
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && (vars.CI_STATIC == 'on' || (vars.CI_PROFILE != 'legacy' && vars.CI_STATIC != 'off'))
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: SANDBOX paso de producto sustituido (static)
+        run: test ! -e pilot/FAIL_STATIC && echo synthetic-static-ok
   ci-gate:
     name: ci-gate
-    needs: [plan, test]
+    needs: [plan, lint, type-check, test-shards, test, build, contract, contract-api, audit, contract-manifest, e2e-stubbed, static]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -101,26 +272,46 @@ jobs:
         if: needs.plan.outputs.run == 'false' && github.event_name == 'pull_request'
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          CI_CHECKS: test / shard 1,test / shard 2
-          CI_ANCHOR: test / shard 1,test / shard 2
+          # Jobs reales, nunca el agregador `Test` (un run no-op lo dejaba en success). Ancla: los 3 shards deben estar en success.
+          CI_CHECKS: static,Lint,Type-check,Test shard 1/3,Test shard 2/3,Test shard 3/3,Build,Audit (prod, high+),Contract (types match spec),Contract (compatible with API),Contract manifest,e2e (stubbed)
+          CI_ANCHOR: Test shard 1/3,Test shard 2/3,Test shard 3/3
         run: echo "state=$(bash .github/scripts/ci-tree-status.sh head-state)" >> "$GITHUB_OUTPUT"
+      # Lección R2-B1: un job requerido omitido cuenta como éxito. Con run=true los jobs estáticos que corresponden al modo (CI_STATIC) deben
+      # estar en success; si no, el veredicto sale rojo aunque nadie haya fallado.
+      - name: Static jobs ran
+        id: static
+        env:
+          PLAN_RUN: ${{ needs.plan.outputs.run }}
+          CI_STATIC: ${{ vars.CI_STATIC }}
+          CI_PROFILE: ${{ vars.CI_PROFILE }}
+          R_TYPECHECK: ${{ needs.type-check.result }}
+          R_CONTRACT: ${{ needs.contract.result }}
+          R_AUDIT: ${{ needs.audit.result }}
+          R_MANIFEST: ${{ needs.contract-manifest.result }}
+          R_STATIC: ${{ needs.static.result }}
+        run: bash .github/scripts/ci-static-expect.sh | tee -a "$GITHUB_OUTPUT"
+
       - name: Verdict
         id: verdict
         env:
           PLAN_RESULT: ${{ needs.plan.result }}
           PLAN_RUN: ${{ needs.plan.outputs.run }}
           PLAN_REASON: ${{ needs.plan.outputs.reason }}
-          NEEDS_RESULTS: ${{ join(needs.*.result, ' ') }}
+          NEEDS_RESULTS: ${{ join(needs.*.result, ' ') }} ${{ steps.static.outputs.extra }}
           HEAD_STATE: ${{ steps.head.outputs.state }}
           CI_GATING: ${{ vars.CI_GATING }}
-          DRAFT_RED: ${{ vars.CI_GATING_DRAFT_RED }}
-        run: bash .github/scripts/ci-tree-status.sh verdict | tee -a "$GITHUB_OUTPUT"
+          CI_PROFILE: ${{ vars.CI_PROFILE }}
+          CI_GATING_DRAFT_RED: ${{ vars.CI_GATING_DRAFT_RED }}
+        run: |
+          bash .github/scripts/ci-tree-status.sh verdict | tee -a "$GITHUB_OUTPUT"
+          grep -E '^message=' "$GITHUB_OUTPUT" | tail -1 | sed 's/^message=/ci-gate: /' >> "$GITHUB_STEP_SUMMARY"
       - name: Consume the ci:run label
         if: ${{ !cancelled() && needs.plan.outputs.consume == 'true' }}
         env:
           PR: ${{ github.event.pull_request.number }}
-        run: gh api -X DELETE "repos/$REPO/issues/$PR/labels/ci%3Arun" >/dev/null || echo "::warning::ci:run label not consumed"
-      - name: Publish the tested tree (D-05)
+        # Dependabot and fork tokens are read-only: warn (visible, not fatal) instead of failing the gate.
+        run: gh api -X DELETE "repos/$REPO/issues/$PR/labels/ci%3Arun" >/dev/null || echo "::warning::ci:run label not consumed (read-only token or already removed)"
+      - name: Publish the tested tree
         if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.plan.outputs.run == 'true' && steps.verdict.outputs.state == 'success' }}
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -131,3 +322,4 @@ jobs:
         env:
           MESSAGE: ${{ steps.verdict.outputs.message }}
         run: echo "::error::$MESSAGE" && exit 1
+

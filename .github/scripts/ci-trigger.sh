@@ -4,7 +4,7 @@
 # «Troubleshooting required status checks»: solo cuentan push, pull_request, pull_request_review, pull_request_target, deployment,
 # deployment_status). `gh run rerun` re-ejecuta el MISMO run `pull_request` del head (misma suite, mismo sha, evento pull_request) y sus
 # checks reemplazan a los del intento anterior. Un re-run conserva el payload viejo: ci-plan.sh lee el estado vivo (subcomando `live`).
-#  decide  ACTION LABEL DRAFT SAME_REPO PR_USER HEAD_REF CI_GATING CI_GATING_HUMANS -> act=rerun|skip reason= add_label=true|false (pura)
+#  decide  ACTION LABEL DRAFT SAME_REPO PR_USER HEAD_REF CI_PROFILE CI_GATING (CI_GATING_HUMANS obsoleta, sin efecto; el flujo nuevo trae el gating ENCENDIDO por defecto, ver ci-profile.sh) -> act=rerun|skip reason= add_label=true|false (pura)
 #  live    REPO PR -> draft=… labels=[…] a $GITHUB_OUTPUT. Si el GET vivo falla tras TRIES intentos => FALLA RUIDOSAMENTE (rc 1, ::error::): el job `plan`
 #          queda en rojo y ci-gate también (B1: antes salía en silencio y el plan caía al payload viejo => verde sin CI)
 #  run     decide + (ready_for_review: pone ci:run) + espera a que el run del head termine + si ci:run sigue puesta, re-run (3 intentos)
@@ -15,14 +15,19 @@
 #          Fail-safe real: el borrador sale rojo por defecto (ci-tree-status.sh); NO se puede volver a borrador con GITHUB_TOKEN (`--undo` refutado).
 # La etiqueta la CONSUME el job agregador del run (ci-gate/ci-summary, paso «Consume the ci:run label»), no este script.
 set -euo pipefail
+# Interruptores: ci-profile.sh (misma carpeta); configuración inválida => rc 1 (rojo visible).
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/ci-profile.sh"
+flag() { local rc=0; pc_on "$1" || rc=$?; case $rc in 0) return 0 ;; 1) return 1 ;; *) exit 1 ;; esac; }
 GATE_LABEL=ci:run
 
 decide() {
   o() { printf 'act=%s\nreason=%s\nadd_label=%s\n' "$1" "$2" "$3"; }
-  [ "${CI_GATING:-}" = on ] || { o skip gating-off false; return 0; }
+  flag gating || { o skip gating-off false; return 0; }
   [ "${SAME_REPO:-}" = true ] || { o skip fork false; return 0; }
   [ "${PR_USER:-}" != 'dependabot[bot]' ] || { o skip dependabot false; return 0; }
-  case "${HEAD_REF:-}" in agent/*) ;; *) [ "${CI_GATING_HUMANS:-}" = on ] || { o skip not-gated false; return 0; } ;; esac
+  # D-02 universal: gated toda rama salvo las de integracion main / develop / develop-… / develop/… (NB-2: ya no `develop*`; SAME_REPO ya es true aqui: un fork nunca llega a esta linea).
+  # NB-1: esta es la UNICA decision de «integracion» (ci-trigger.yml ya no lleva `!= 'main'`/`startsWith(…,'develop')` en el `if:`: el YAML no distingue mayusculas y el plan si).
+  case "${HEAD_REF:-}" in main | develop | develop-* | develop/*) o skip not-gated false; return 0 ;; esac
   [ "${DRAFT:-}" != true ] || { o skip draft false; return 0; }
   case "${ACTION:-}" in
     ready_for_review) o rerun ready true ;;
@@ -46,10 +51,10 @@ live_head() { gh api "repos/${REPO:?}/pulls/${PR:?}" --jq .head.sha; }
 
 has_label() { local l; l=$(gh api --paginate "repos/$REPO/issues/$PR/labels" --jq '.[].name') || return 1; grep -qx "$GATE_LABEL" <<<"$l"; }
 
-latest_run() { # "<id> <status> <run_attempt>" del run más reciente de ci.yml con evento pull_request en este head (vacío si no hay)
+latest_run() { # "<id> <status> <run_attempt>" del run más reciente de ci.yml con evento pull_request en este head y de ESTE PR (D0394: un head compartido por dos PR no mezcla runs; los de fork traen pull_requests vacío y cuentan) (vacío si no hay)
   gh api "repos/$REPO/actions/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=50" |
-    jq -r --arg p "${CI_WORKFLOW_PATH:-.github/workflows/ci.yml}" \
-      '[.workflow_runs[] | select(.path | startswith($p))] | sort_by(.created_at) | last | select(. != null) | "\(.id) \(.status) \(.run_attempt // 1)"'
+    jq -r --arg p "${CI_WORKFLOW_PATH:-.github/workflows/ci.yml}" --argjson n "${PR:?}" \
+      '[.workflow_runs[] | select(.path | startswith($p)) | select(((.pull_requests // []) | length == 0) or ((.pull_requests // []) | any(.number == $n)))] | sort_by(.created_at) | last | select(. != null) | "\(.id) \(.status) \(.run_attempt // 1)"'
 }
 
 run() {
