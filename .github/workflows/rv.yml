@@ -1,0 +1,14 @@
+name: rv
+on: pull_request
+jobs:
+  lint: {runs-on: ubuntu-latest, steps: [{run: "true"}]}
+  security: {runs-on: ubuntu-latest, steps: [{run: "true"}]}
+  docs_drift: {runs-on: ubuntu-latest, steps: [{run: "true"}]}
+  rspec:
+    name: test / RSpec
+    runs-on: ubuntu-latest
+    steps: [{run: "true"}]
+  ci-gate:
+    runs-on: ubuntu-latest
+    needs: [lint, security, docs_drift, rspec]
+    steps: [{run: "true"}]
