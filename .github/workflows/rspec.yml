@@ -68,7 +68,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
-      - name: Select this shard's spec files (SANDBOX: sustituye a rspec_shards.rb)
+      - name: Select this shard's spec files (SANDBOX sustituye a rspec_shards.rb)
         run: |
           if [ "${{ matrix.shard }}" = 1 ]; then printf '%s\n' spec/models/a_spec.rb spec/db/aios_function_acl_schema_load_spec.rb spec/requests/b_spec.rb spec/db/migrate/20261116120000_create_aios_dispatch_functions_spec.rb > shard_files.txt
           else printf '%s\n' spec/models/s${{ matrix.shard }}_spec.rb > shard_files.txt; fi
@@ -123,7 +123,7 @@ jobs:
             *) s=unknown ;;
           esac
           echo "s${{ matrix.shard }}=$s" >> "$GITHUB_OUTPUT"
-      - name: Run RSpec (SANDBOX: sustituye a bundle exec rspec)
+      - name: Run RSpec (SANDBOX sustituye a bundle exec rspec)
         run: |
           echo "files: $(tr '\n' ' ' < shard_files.txt)"
           test ! -e pilot/FAIL_SHARD_${{ matrix.shard }}
