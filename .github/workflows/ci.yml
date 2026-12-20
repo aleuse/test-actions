@@ -1,53 +1,89 @@
-# Sandbox D-01: reproduce la mecánica de los CI reales (plan + shards + agregador ci-gate + caller reusable `test / RSpec`) sin su coste.
-# Idéntico en lo que importa a standar-insurance-app / standar-api: mismos triggers (SIN labeled/ready_for_review), mismo plan/ci-gate.
-# El job de prueba falla si existe pilot/FAIL (así el piloto fabrica un head rojo). Para el control negativo (§ caso C7) añade
-# `workflow_dispatch:` bajo `on:` SOLO en la rama de ese caso (el script lo hace; no lo dejes en la rama por defecto).
 name: CI
 on:
   pull_request:
-  push:
-    branches: [main]
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.run_attempt }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   plan:
     name: plan
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
-      pull-requests: read
-      statuses: read
+      pull-requests: read # estado vivo del PR en un re-run (ci-trigger.yml) y D-08: ci-docs-only-pr.sh lee pulls/{n} y pulls/{n}/files (repo privado)
     outputs:
       run: ${{ steps.plan.outputs.run }}
       reason: ${{ steps.plan.outputs.reason }}
       consume: ${{ steps.plan.outputs.consume }}
+      # Interruptores resueltos UNA vez (ci-profile.sh resolve): los pasos dependen del perfil sin repetir expresiones.
+      profile: ${{ steps.switches.outputs.profile }}
+      secret_scan: ${{ steps.switches.outputs.secret_scan }}
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout code
+        uses: actions/checkout@v7
         with:
+          # Cono: `.github/` trae también .github/ci-docs-only-paths.txt (D-08) además de scripts/.
           sparse-checkout: .github/scripts
+
+      # Flujo nuevo POR DEFECTO (L-1936): valida TODOS los interruptores UNA vez. CI_PROFILE inválido (`legacy `, typo) o un override raro (`on `, `yes`) = plan ROJO visible,
+      # nunca un apagado/encendido en silencio (ci-profile.sh; tabla de defaults en docs/ci.md). `CI_PROFILE=legacy` = rollback total.
+      - name: Validate CI switches (CI_PROFILE + overrides)
+        id: switches
+        env:
+          CI_PROFILE: ${{ vars.CI_PROFILE }}
+          CI_GATING: ${{ vars.CI_GATING }}
+          CI_GATING_DRAFT_RED: ${{ vars.CI_GATING_DRAFT_RED }}
+          TREE_SKIP: ${{ vars.TREE_SKIP }}
+          CI_DOCS_ONLY: ${{ vars.CI_DOCS_ONLY }}
+          CI_STATIC: ${{ vars.CI_STATIC }}
+          CI_NIGHTLY: ${{ vars.CI_NIGHTLY }}
+          CI_RED_CLASSIFIER: ${{ vars.CI_RED_CLASSIFIER }}
+          CI_JUNIT: ${{ vars.CI_JUNIT }}
+          GROUPED_ONLY: ${{ vars.GROUPED_ONLY }}
+          INTEGRATOR_QUOTA: ${{ vars.INTEGRATOR_QUOTA }}
+          CI_GUARDS: ${{ vars.CI_GUARDS }}
+          CI_DB_GATED: ${{ vars.CI_DB_GATED }}
+          CI_PIN_BUMP: ${{ vars.CI_PIN_BUMP }}
+          CI_ARM: ${{ vars.CI_ARM }}
+          ARM_PAIRED: ${{ vars.ARM_PAIRED }}
+          TREE_FRESH: ${{ vars.TREE_FRESH }}
+          CI_VITEST_NOISOLATE: ${{ vars.CI_VITEST_NOISOLATE }}
+          CI_SHARDS6: ${{ vars.CI_SHARDS6 }}
+          CI_FUSE_STATIC: ${{ vars.CI_FUSE_STATIC }}
+          CI_TEST_FROM_ARTIFACT: ${{ vars.CI_TEST_FROM_ARTIFACT }}
+          CI_NIGHTLY_WATCH: ${{ vars.CI_NIGHTLY_WATCH }}
+          CI_PIN_BUMP_CLEANUP: ${{ vars.CI_PIN_BUMP_CLEANUP }}
+          CI_SECRET_SCAN: ${{ vars.CI_SECRET_SCAN }}
+          CI_AUDIT_NIGHTLY: ${{ vars.CI_AUDIT_NIGHTLY }}
+        run: bash .github/scripts/ci-profile.sh resolve
       - name: Live PR state (re-run requested by ci-trigger.yml)
         id: live
-        if: github.event_name == 'pull_request' && github.run_attempt > 1 && vars.CI_GATING == 'on'
+        if: github.event_name == 'pull_request' && github.run_attempt > 1 && (vars.CI_GATING == 'on' || (vars.CI_PROFILE != 'legacy' && vars.CI_GATING != 'off'))
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
         run: bash .github/scripts/ci-trigger.sh live
-      - name: Is this tree already tested in its PR? (D-05)
-        id: tested
-        if: github.event_name == 'push' && vars.TREE_SKIP == 'on'
+
+      # D-08 (apagado salvo vars.CI_DOCS_ONLY=on): ¿el diff COMPLETO del PR es solo documentación segura? Falla cerrado (false) ante cualquier error.
+      - name: Docs-only check (PR diff)
+        id: docs
+        if: ${{ (vars.CI_DOCS_ONLY == 'on' || (vars.CI_PROFILE != 'legacy' && vars.CI_DOCS_ONLY != 'off')) && github.event_name == 'pull_request' }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
-        run: echo "tested=$(bash .github/scripts/ci-tree-status.sh tested)" >> "$GITHUB_OUTPUT"
+          PR: ${{ github.event.pull_request.number }}
+        run: bash .github/scripts/ci-docs-only-pr.sh >> "$GITHUB_OUTPUT"
+
       - name: Decide
         id: plan
         env:
+          CI_DOCS_ONLY: ${{ vars.CI_DOCS_ONLY }}
+          CI_PROFILE: ${{ vars.CI_PROFILE }}
+          DOCS_ONLY: ${{ steps.docs.outputs.docs_only }}
           EVENT_NAME: ${{ github.event_name }}
           ACTION: ${{ github.event.action }}
           DRAFT: ${{ github.event.pull_request.draft }}
@@ -59,75 +95,25 @@ jobs:
           LIVE_DRAFT: ${{ steps.live.outputs.draft }}
           LIVE_LABELS: ${{ steps.live.outputs.labels }}
           CI_GATING: ${{ vars.CI_GATING }}
-          CI_GATING_HUMANS: ${{ vars.CI_GATING_HUMANS }}
-          TREE_SKIP: ${{ vars.TREE_SKIP }}
-          TESTED: ${{ steps.tested.outputs.tested }}
+          # D-02 universal: la exencion de ramas de integracion (main/develop*) exige cabeza en ESTE repo (un fork puede llamar `main` a su rama)
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPO: ${{ github.repository }}
         run: bash .github/scripts/ci-plan.sh
-  test:
-    needs: plan
-    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-    uses: ./.github/workflows/rspec.yml
-    with:
-      plan_run: ${{ needs.plan.outputs.run }}
-  # D-05 (sandbox): en un push a main la «suite» solo corre si el plan decide run=true (TREE_SKIP=on y arbol ya probado => se omite).
-  suite:
-    name: suite
-    needs: plan
-    if: github.event_name == 'push' && needs.plan.outputs.run == 'true'
+
+
+  # SANDBOX (paso de producto sustituido): el job `plan` es el REAL del head api f79dee94 (verbatim); el resto del CI se reemplaza por este agregador sintetico.
+  ci-gate:
+    name: ci-gate
+    needs: [plan]
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - run: echo "suite completa sobre ${{ github.sha }}" && sleep 5
-  ci-gate:
-    name: ci-gate
-    needs: [plan, test]
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      checks: read
-      pull-requests: write
-      statuses: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      REPO: ${{ github.repository }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          sparse-checkout: .github/scripts
-      - name: State of the checks already on this head
-        id: head
-        if: needs.plan.outputs.run == 'false' && github.event_name == 'pull_request'
-        env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          CI_CHECKS: test / shard 1,test / shard 2
-          CI_ANCHOR: test / shard 1,test / shard 2
-        run: echo "state=$(bash .github/scripts/ci-tree-status.sh head-state)" >> "$GITHUB_OUTPUT"
-      - name: Verdict
-        id: verdict
+      - name: PROBE
         env:
           PLAN_RESULT: ${{ needs.plan.result }}
-          PLAN_RUN: ${{ needs.plan.outputs.run }}
-          PLAN_REASON: ${{ needs.plan.outputs.reason }}
-          NEEDS_RESULTS: ${{ join(needs.*.result, ' ') }}
-          HEAD_STATE: ${{ steps.head.outputs.state }}
-          CI_GATING: ${{ vars.CI_GATING }}
-          DRAFT_RED: ${{ vars.CI_GATING_DRAFT_RED }}
-        run: bash .github/scripts/ci-tree-status.sh verdict | tee -a "$GITHUB_OUTPUT"
-      - name: Consume the ci:run label
-        if: ${{ !cancelled() && needs.plan.outputs.consume == 'true' }}
-        env:
-          PR: ${{ github.event.pull_request.number }}
-        run: gh api -X DELETE "repos/$REPO/issues/$PR/labels/ci%3Arun" >/dev/null || echo "::warning::ci:run label not consumed"
-      - name: Publish the tested tree (D-05)
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.plan.outputs.run == 'true' && steps.verdict.outputs.state == 'success' }}
-        env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          MERGE_SHA: ${{ github.sha }}
-        run: bash .github/scripts/ci-tree-status.sh publish || echo "::warning::tested-tree not published (read-only token?)"
-      - name: Fail when the verdict is red
-        if: steps.verdict.outputs.state != 'success'
-        env:
-          MESSAGE: ${{ steps.verdict.outputs.message }}
-        run: echo "::error::$MESSAGE" && exit 1
+          RUN: ${{ needs.plan.outputs.run }}
+          REASON: ${{ needs.plan.outputs.reason }}
+          PROFILE: ${{ needs.plan.outputs.profile }}
+          GATING_RAW: "[${{ vars.CI_GATING }}]"
+        run: echo "PROBE plan_result=$PLAN_RESULT run=$RUN reason=$REASON profile=$PROFILE gating_raw=$GATING_RAW"

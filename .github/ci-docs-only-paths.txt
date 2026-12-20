@@ -1,0 +1,20 @@
+# D-08: rutas cuyo cambio, SOLO ellas en todo el PR, no puede alterar ningun test ni check del CI. Un patron por linea (glob de bash `case`; `*` cruza `/`).
+# Lista deliberadamente corta. NO entran: README.md (lo lee spec/services/exports/print_pdf_service_spec.rb), AGENTS.md y .claude/** (los lee
+# spec/conventions/agents_md_spec.rb), docs/exports.md y docs/project-archive.md (spec/docs/**), swagger/** (docs_drift), *.md dentro de spec/.
+# Lineas `!patron` = exclusiones (ganan sobre lo permitido): lecturas INDIRECTAS. spec/docs/exports_docs_spec.rb lee docs/exports.md y la skill new-export-point y exige que existan los paths con
+# backticks (revision final NB-1); spec/ci/docs_only_indirect_reads_spec.rb comprueba que TODO path con backticks de esos archivos queda fuera del filtro.
+# La prueba .github/scripts/ci-docs-only.test.sh falla si algun spec/app/lib/config/bin/db/ecs lee uno de estos archivos.
+PLAN_RECORDS.md
+PROJECT_MEMBERS_FRONTEND_GUIDE.md
+.bruno/*.bru
+docs/runbooks/*
+docs/ops/*
+docs/plans/*
+docs/forms/*
+docs/sta-*.md
+!docs/plans/sta-193-single-record-export.md
+!docs/sta-209-*.md
+!docs/runbooks/slip-cotizacion.md
+!docs/runbooks/backoffice-rb1-rb10.md
+!docs/runbooks/deploy-smoke-rollback.md
+!docs/sta-486-sura-dashboard-forms-status.md
