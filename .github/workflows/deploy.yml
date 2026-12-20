@@ -1,0 +1,151 @@
+name: 🚀 Rails API Deploy
+
+on:
+  push:
+    branches:
+      - "develop*"
+  workflow_dispatch:
+
+# One deploy at a time per branch: a burst of merges to main queues instead of
+# racing ECS update-service calls, and a superseded queued run is cancelled so
+# only the newest commit deploys.
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  id-token: write # Essential for OIDC
+  contents: read # Required for checkout
+
+jobs:
+  plan:
+    name: plan
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: read
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+      profile: ${{ steps.switches.outputs.profile }}
+      # D-05 optimización: `true` solo si el árbol no está `tested` pero su PR lo probó TODO salvo las 2 specs filtradas (marcador exacto árbol+lista); vacío/false = suite completa.
+      gated_only: ${{ steps.plan.outputs.run == 'true' && steps.gated.outputs.gated_only || '' }}
+      gated_head: ${{ steps.plan.outputs.run == 'true' && steps.gated.outputs.gated_head || '' }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+
+      # Flujo nuevo POR DEFECTO (L-1936): valida TODOS los interruptores UNA vez. CI_PROFILE inválido (`legacy `, typo) o un override raro (`on `, `yes`) = plan ROJO visible,
+      # nunca un apagado/encendido en silencio (ci-profile.sh; tabla de defaults en docs/ci.md). `CI_PROFILE=legacy` = rollback total.
+      - name: Validate CI switches (CI_PROFILE + overrides)
+        id: switches
+        env:
+          CI_PROFILE: ${{ vars.CI_PROFILE }}
+          CI_GATING: ${{ vars.CI_GATING }}
+          CI_GATING_DRAFT_RED: ${{ vars.CI_GATING_DRAFT_RED }}
+          TREE_SKIP: ${{ vars.TREE_SKIP }}
+          CI_DOCS_ONLY: ${{ vars.CI_DOCS_ONLY }}
+          CI_STATIC: ${{ vars.CI_STATIC }}
+          CI_NIGHTLY: ${{ vars.CI_NIGHTLY }}
+          CI_RED_CLASSIFIER: ${{ vars.CI_RED_CLASSIFIER }}
+          CI_JUNIT: ${{ vars.CI_JUNIT }}
+          GROUPED_ONLY: ${{ vars.GROUPED_ONLY }}
+          INTEGRATOR_QUOTA: ${{ vars.INTEGRATOR_QUOTA }}
+          CI_GUARDS: ${{ vars.CI_GUARDS }}
+          CI_DB_GATED: ${{ vars.CI_DB_GATED }}
+          CI_PIN_BUMP: ${{ vars.CI_PIN_BUMP }}
+          CI_ARM: ${{ vars.CI_ARM }}
+          ARM_PAIRED: ${{ vars.ARM_PAIRED }}
+          TREE_FRESH: ${{ vars.TREE_FRESH }}
+          CI_VITEST_NOISOLATE: ${{ vars.CI_VITEST_NOISOLATE }}
+          CI_SHARDS6: ${{ vars.CI_SHARDS6 }}
+          CI_FUSE_STATIC: ${{ vars.CI_FUSE_STATIC }}
+          CI_TEST_FROM_ARTIFACT: ${{ vars.CI_TEST_FROM_ARTIFACT }}
+          CI_NIGHTLY_WATCH: ${{ vars.CI_NIGHTLY_WATCH }}
+          CI_PIN_BUMP_CLEANUP: ${{ vars.CI_PIN_BUMP_CLEANUP }}
+        run: bash .github/scripts/ci-profile.sh resolve
+      - name: Is this tree already tested in its PR?
+        id: tested
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/develop') && (vars.TREE_SKIP == 'on' || (vars.CI_PROFILE != 'legacy' && vars.TREE_SKIP != 'off'))
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: echo "tested=$(bash .github/scripts/ci-tree-status.sh tested)" >> "$GITHUB_OUTPUT"
+
+      # D-05 optimización (T-05 × TREE_SKIP): el árbol no está `tested` (el PR saltó las 2 specs lentas => `partial:`). Si el PR lo probó TODO salvo exactamente esas specs (marcador
+      # `tested-tree-partial` con la clave árbol+hash de la lista), el job `test` corre SOLO esas 2. Cualquier duda => gated_only=false => suite completa. Apagado por CI_DB_GATED=off, TREE_SKIP=off o CI_PROFILE=legacy (= develop, aunque haya =on explícitos: lo decide el run).
+      - name: Was the rest of the tree tested in its PR? (only the db-gated specs are missing)
+        id: gated
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/develop') && steps.tested.outputs.tested != 'true' && (vars.TREE_SKIP == 'on' || (vars.CI_PROFILE != 'legacy' && vars.TREE_SKIP != 'off')) && (vars.CI_DB_GATED == 'on' || (vars.CI_PROFILE != 'legacy' && vars.CI_DB_GATED != 'off'))
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          CI_PROFILE: ${{ vars.CI_PROFILE }}
+        run: |
+          # `CI_PROFILE=legacy` = develop tal cual, aunque haya `=on` explícitos: sin optimización (suite completa).
+          if [ "${CI_PROFILE,,}" = legacy ]; then echo "gated_only=false" | tee -a "$GITHUB_OUTPUT"; else bash .github/scripts/db-gated-followup.sh check | tee -a "$GITHUB_OUTPUT"; fi
+
+      - name: Decide
+        id: plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          CI_PROFILE: ${{ vars.CI_PROFILE }}
+          TREE_SKIP: ${{ vars.TREE_SKIP }}
+          TESTED: ${{ steps.tested.outputs.tested }}
+        run: bash .github/scripts/ci-plan.sh
+
+  # 1. Quality Control
+  test:
+    name: RSpec
+    needs: plan
+    if: github.ref != 'refs/heads/main' && needs.plan.outputs.run == 'true'
+    uses: ./.github/workflows/rspec.yml
+    with:
+      # D-14: la suite que habilita el despliegue corre siempre en x64, la arquitectura de producción (Fargate x86_64), aunque CI_ARM=on.
+      runner_arch: x64
+      only_gated: ${{ needs.plan.outputs.gated_only }} # D-05 optimización: 'true' = solo las 2 specs filtradas (ver el paso `gated` de plan)
+    permissions:
+      contents: read
+      pull-requests: read # rspec.yml lee las etiquetas vivas del PR (T-05)
+
+  # D-05 optimización: tras correr SOLO las 2 specs filtradas en verde, el árbol queda completamente probado: se publica `tested-tree` (árbol) en la cabeza del PR que llevaba el marcador.
+  # No bloquea el despliegue (build no depende de este job) y un fallo solo avisa. `complete` re-verifica el marcador antes de publicar.
+  publish-tested-tree:
+    name: Publish the completed tested-tree
+    needs: [plan, test]
+    if: ${{ !cancelled() && needs.test.result == 'success' && needs.plan.outputs.gated_only == 'true' && needs.plan.outputs.gated_head != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Publish tested-tree (complete)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          GATED_HEAD: ${{ needs.plan.outputs.gated_head }}
+        run: bash .github/scripts/db-gated-followup.sh complete || echo "::warning::tested-tree completo no publicado (token de solo lectura o marcador ya no coincide)"
+
+  # 3. Build and Push to ECR
+  # SANDBOX (paso de producto sustituido): build/migrations/deploy no existen aqui; este job solo hace visible la decision del plan.
+  build:
+    name: Build (sintetico)
+    needs: [plan, test]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DEPLOYPROBE run=${{ needs.plan.outputs.run }} gated_only=${{ needs.plan.outputs.gated_only }} gated_head=${{ needs.plan.outputs.gated_head }} test=${{ needs.test.result }}"
