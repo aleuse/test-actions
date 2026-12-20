@@ -1,12 +1,12 @@
 # D-04 · guarda diaria de PR integradores (fase 2): <= 2 corridas completas del CI por PR integrador en 24 h; la 3.ª exige `ci:force` de L.
-# APAGADO: sin la variable INTEGRATOR_QUOTA=on el job se omite (un job omitido por `if` no factura). Aplica a PR de rama agent/* o con etiqueta `integrator`.
+# ENCENDIDO POR DEFECTO (L-1936; `CI_PROFILE=legacy` o `INTEGRATOR_QUOTA=off` lo apagan: el job se omite, un job omitido por `if` no factura; ver ci-profile.sh). Aplica a PR de rama agent/* o con etiqueta `integrator`.
 # Aplica a toda rama agent/* (sin distinguir mayusculas) aunque L no etiquete: falla cerrado; la etiqueta `integrator` anade otras ramas a la cuota, nunca exime.
 # Mecanismo: tras un evento que arranca el CI, cuenta las corridas del CI de esa rama en la ventana; si ya hay QUOTA y no hay ci:force valido, CANCELA la
 # corrida candidata (residuo medido en la simulacion: ~1 min por job arrancado antes de cancelar) y deja el job en rojo. Con `ci:force` (etiqueta de L):
 # relanza la corrida cancelada, deja un comentario de registro y consume la etiqueta. Variante sin residuo: ci-plan.sh con QUOTA_BLOCK (ver README D-04).
 # `actions/checkout` fijado por SHA completo (workflow con token de escritura).
 # pull_request_target: usa la version de la rama base (un agente no puede editarla en su rama). Sin checkout del PR. Idéntico en api/os/front (prueba de hash).
-# Variables: INTEGRATOR_QUOTA (on/off) · QUOTA_WORKFLOW (defecto ci.yml) · FORCE_LABELERS (logins de L) · QUOTA / WINDOW_H opcionales.
+# Variables: CI_PROFILE · INTEGRATOR_QUOTA (off apaga) · QUOTA_WORKFLOW (defecto ci.yml) · FORCE_LABELERS (logins de L) · QUOTA / WINDOW_H opcionales.
 name: integrator-quota
 on:
   pull_request_target:
@@ -22,16 +22,25 @@ concurrency:
 jobs:
   integrator-quota:
     name: integrator-quota
-    if: vars.INTEGRATOR_QUOTA == 'on' && (startsWith(github.event.pull_request.head.ref, 'agent/') || contains(github.event.pull_request.labels.*.name, 'integrator'))
+    if: (vars.INTEGRATOR_QUOTA == 'on' || (vars.CI_PROFILE != 'legacy' && vars.INTEGRATOR_QUOTA != 'off')) && (startsWith(github.event.pull_request.head.ref, 'agent/') || contains(github.event.pull_request.labels.*.name, 'integrator'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Script desde la rama base (no del PR)
+      # F4 (fase 2): los SCRIPTS DE CONFIANZA salen SIEMPRE de la rama POR DEFECTO del repo (`github.event.repository.default_branch`: main en api/front, integration/aios-local-core en os/gateway; no se
+      # asume develop/main), en un directorio aparte (`trusted/`), NUNCA del codigo del PR ni de la base objetivo: una base sin `.github/scripts/*` (release/*, develop vs main) ya no da exit 127,
+      # y el codigo del PR no se descarga ni se ejecuta (solo se lee la API). Sin secretos para codigo del PR: el unico token es el del run.
+      - name: Scripts de confianza (rama por defecto)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.event.repository.default_branch }}
+          path: trusted
           sparse-checkout: .github/scripts
           persist-credentials: false
+      - name: Validar interruptores (CI_PROFILE y INTEGRATOR_QUOTA)
+        env:
+          CI_PROFILE: ${{ vars.CI_PROFILE }}
+          INTEGRATOR_QUOTA: ${{ vars.INTEGRATOR_QUOTA }}
+        run: bash trusted/.github/scripts/ci-profile.sh check
       - name: Cuota
         env:
           GH_TOKEN: ${{ github.token }}
@@ -48,7 +57,9 @@ jobs:
         run: |
           set -euo pipefail
           [ -n "${QUOTA:-}" ] || unset QUOTA; [ -n "${WINDOW_H:-}" ] || unset WINDOW_H
-          read -r COMMITS CREATED_AT LABELS < <(gh api "repos/$REPO/pulls/$PR" --jq '[.commits, .created_at, ([.labels[].name] | tojson)] | @tsv')
+          # D0469: un fallo de gh dentro de `< <(...)` no aborta (el read lee vacio y sigue): se captura primero y un error es rojo
+          PULL=$(gh api "repos/$REPO/pulls/$PR" --jq '[.commits, .created_at, ([.labels[].name] | tojson)] | @tsv') || { echo "::error::no se pudo leer el PR $PR (gh api fallo): no se decide la cuota con datos vacios (fail-cerrado)"; exit 1; }
+          read -r COMMITS CREATED_AT LABELS <<<"$PULL"
           SINCE=$(jq -nr --argjson h "${WINDOW_H:-24}" 'now - ($h * 3600) | strftime("%Y-%m-%dT%H:%M:%SZ")')
           # la rama va codificada: `agent/zz&x=1` es un nombre valido y sin codificar recortaba el filtro (branch=agent/zz) => used=0 siempre (evasion)
           BR=$(jq -rn --arg b "$HEAD_REF" '$b|@uri')
@@ -87,7 +98,7 @@ jobs:
           LABELER=$(jq -r '[.[]? | select(.label == "ci:force" and .event == "labeled")] | sort_by(.created_at) | last | .actor // empty' <<<"$EVENTS" 2>/dev/null || true)
           LABELER=${LABELER:-desconocido}
           export COMMITS CREATED_AT LABELS RUNS EVENTS
-          GITHUB_OUTPUT=/dev/stdout bash .github/scripts/integrator-quota.sh | tee "$RUNNER_TEMP/q" >> "$GITHUB_STEP_SUMMARY"
+          GITHUB_OUTPUT=/dev/stdout bash trusted/.github/scripts/integrator-quota.sh | tee "$RUNNER_TEMP/q" >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/q"
           # retirar ci:force: si falla no puede quedar una autorizacion latente en silencio => se registra y el job termina en rojo
           DEL_FAIL=""
@@ -102,7 +113,10 @@ jobs:
               done
               # B-1': si la lista no trae la candidata (pagina 1 caida, o el CI tardo > 60 s) se busca por head_sha (solo lectura) y se cancela
               if [ -z "$ids" ]; then
-                ids=$(gh api "repos/$REPO/actions/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=100" --jq '.workflow_runs[] | select(.status != "completed") | .id' || true)
+                # D0465/D0466: el fallo de esta lectura NO es «lista vacia» (rojo, fail-cerrado), y solo cuentan las corridas VIVAS del workflow medido ($WF) y de ESTE PR
+                # (un head compartido por otro PR u otro workflow no se cancela; las de fork traen pull_requests vacio y cuentan)
+                FB=$(gh api "repos/$REPO/actions/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=100") || { echo "::error::cuota de integrador agotada y no se pudo leer la lista de corridas por head_sha (gh api fallo): no se puede localizar ni cancelar la candidata (fail-cerrado: rojo)"; exit 1; }
+                ids=$(jq -r --arg wf "$WF" --argjson pr "$PR" '.workflow_runs[] | select(.status != "completed") | select((.path // "") | endswith("/" + $wf)) | select(((.pull_requests // []) | length == 0) or ((.pull_requests // []) | any(.number == $pr))) | .id' <<<"$FB")
                 for id in $ids; do gh api -X POST "repos/$REPO/actions/runs/$id/cancel" >/dev/null || true; done
                 if [ -z "$ids" ] && [ -f "$INC" ]; then echo "::error::cuota de integrador agotada y lectura de corridas incompleta: no se pudo localizar ni cancelar la candidata (fail-cerrado: rojo)"; exit 1; fi
               fi

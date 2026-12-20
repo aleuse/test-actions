@@ -1,8 +1,8 @@
-# D-03 · check requerido `grouped-only` (fase 2). APAGADO: sin la variable GROUPED_ONLY=on el job se omite (un job omitido por `if` cuenta como pasado
-# y no factura). Con GROUPED_ONLY=on: PR cuya rama es agent/* sin etiqueta `group` (puesta por L) => rojo; el resto => verde.
+# D-03 · check requerido `grouped-only` (fase 2). ENCENDIDO POR DEFECTO (L-1936: flujo nuevo; `CI_PROFILE=legacy` o `GROUPED_ONLY=off` lo apagan: el job se omite, un job omitido por `if` cuenta como pasado
+# y no factura; ver ci-profile.sh). Encendido: PR cuya rama es agent/* sin etiqueta `group` (puesta por L) => rojo; el resto => verde.
 # `actions/checkout` fijado por SHA completo (workflow con token de escritura).
 # pull_request_target a proposito: corre la version de ESTE archivo en la rama base, no la del PR (un agente no puede editarlo en su rama para
-# aprobarse). No hace checkout del PR: solo lee la API. Variables opcionales: GROUP_LABELERS (logins de L, coma) y GROUP_LABEL (defecto group).
+# aprobarse); los scripts salen de la rama POR DEFECTO (F4). No hace checkout del PR: solo lee la API. Variables opcionales: GROUP_LABELERS (logins de L, coma) y GROUP_LABEL (defecto group).
 # Idéntico en api/os/front (devx/tools/ci/grouped-only.yml; prueba de hash). No usar en gateway/agents (D-12: costo fijo > ahorro).
 name: grouped-only
 on:
@@ -18,16 +18,25 @@ concurrency:
 jobs:
   grouped-only:
     name: grouped-only
-    if: vars.GROUPED_ONLY == 'on' && startsWith(github.event.pull_request.head.ref, 'agent/')
+    if: (vars.GROUPED_ONLY == 'on' || (vars.CI_PROFILE != 'legacy' && vars.GROUPED_ONLY != 'off')) && startsWith(github.event.pull_request.head.ref, 'agent/')
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Script desde la rama base (no del PR)
+      # F4 (fase 2): los SCRIPTS DE CONFIANZA salen SIEMPRE de la rama POR DEFECTO del repo (`github.event.repository.default_branch`: main en api/front, integration/aios-local-core en os/gateway; no se
+      # asume develop/main), en un directorio aparte (`trusted/`), NUNCA del codigo del PR ni de la base objetivo: una base sin `.github/scripts/*` (release/*, develop vs main) ya no da exit 127,
+      # y el codigo del PR no se descarga ni se ejecuta (solo se lee la API). Sin secretos para codigo del PR: el unico token es el del run.
+      - name: Scripts de confianza (rama por defecto)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.event.repository.default_branch }}
+          path: trusted
           sparse-checkout: .github/scripts
           persist-credentials: false
+      - name: Validar interruptores (CI_PROFILE y GROUPED_ONLY)
+        env:
+          CI_PROFILE: ${{ vars.CI_PROFILE }}
+          GROUPED_ONLY: ${{ vars.GROUPED_ONLY }}
+        run: bash trusted/.github/scripts/ci-profile.sh check
       - name: Veredicto
         env:
           GH_TOKEN: ${{ github.token }}
@@ -46,6 +55,6 @@ jobs:
               || EVENTS=[]
           fi
           export LABELS EVENTS
-          GITHUB_OUTPUT=/dev/stdout bash .github/scripts/grouped-only.sh | tee -a "$GITHUB_STEP_SUMMARY" > "$RUNNER_TEMP/out"
+          GITHUB_OUTPUT=/dev/stdout bash trusted/.github/scripts/grouped-only.sh | tee -a "$GITHUB_STEP_SUMMARY" > "$RUNNER_TEMP/out"
           cat "$RUNNER_TEMP/out"
           grep -q '^state=success' "$RUNNER_TEMP/out"
