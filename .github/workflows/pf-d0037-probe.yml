@@ -1,0 +1,24 @@
+name: pf-d0037-probe
+# SANDBOX D0037 paso 3: confirma que github.event.repository.default_branch viene en los payloads pull_request_target, push, workflow_dispatch y schedule.
+# TEMPORAL: se retira de main al terminar la prueba.
+on:
+  pull_request_target:
+    types: [opened, reopened]
+  push:
+    branches: [pf-d0037-push]
+  workflow_dispatch:
+  schedule:
+    - cron: "*/10 * * * *"
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: payload
+        env:
+          EV: ${{ github.event_name }}
+          DB: ${{ github.event.repository.default_branch }}
+          REF: ${{ github.ref }}
+        run: echo "D0037-PAYLOAD event=$EV default_branch=[$DB] ref=$REF"

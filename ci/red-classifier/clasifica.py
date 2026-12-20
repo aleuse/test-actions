@@ -4,6 +4,7 @@
 Solo lectura: no escribe en el repo, no llama a la API de GitHub (los datos de jobs llegan en un fichero JSON).
 Uso:
   clasifica.py jobs <fichero.json>                       -> JSON con el veredicto por job (intento 1 frente a rerun)
+  clasifica.py tests <dir>                                -> JSON con el veredicto por TEST (JUnit de O-01: vitest y Playwright), ver clasificar_tests
   clasifica.py decide <conclusion> <run_attempt> [<jobs-intento-1.json>]  -> `run=true|false` (¿clasificar este run? ver debe_clasificar)
   clasifica.py cuarentena <ci/quarantine.txt> --critical <ci/critical.txt> [--hoy AAAA-MM-DD] [--base <quarantine.txt de la rama base>]
                                                          -> exit 0 si todo vigente; 1 si hay error o entrada vencida; 2 si un argumento/fichero es inutilizable
@@ -21,11 +22,14 @@ Cuarentena (METODOLOGIA-CICD §4.2): linea `test, dueño, AAAA-MM-DD, issue`; <=
 """
 import datetime as dt
 import json
+import os
+import re
 import sys
 import unicodedata
-import re
+import xml.etree.ElementTree as ET
 
-AGREGADORES = {"ci-summary", "ci-gate", "test / RSpec", "test / Reintento de shards", "Reintento de shards"}
+# Agregadores (no son jobs reales): `ci-gate` y `Test` (suma de los 3 shards de vitest); los demas nombres son de api/os.
+AGREGADORES = {"ci-summary", "ci-gate", "Test", "test / RSpec", "test / Reintento de shards", "Reintento de shards"}
 FALLO = {"failure", "timed_out", "startup_failure"}
 TOPE_CUARENTENA = 5
 DIAS_CUARENTENA = 7
@@ -76,6 +80,51 @@ def clasificar_jobs(jobs):
     else:
         veredicto = "sin_clasificar"
     return {"veredicto": veredicto, "jobs": clases}
+
+
+def _leer_junit(path):
+    """Devuelve {id_test: "failure"|"success"} de un JUnit (vitest o Playwright). id = classname::name. `skipped` no cuenta.
+    Un XML ilegible o con DOCTYPE/ENTITY lanza ValueError: nunca se traga un rojo como «verde» ni se expanden entidades."""
+    with open(path, "rb") as f:
+        data = f.read()
+    if re.search(rb"<!(DOCTYPE|ENTITY)", data, re.I):
+        raise ValueError(f"{path}: DOCTYPE/ENTITY no permitidos en un JUnit")
+    try:
+        raiz = ET.fromstring(data)
+    except ET.ParseError as e:
+        raise ValueError(f"{path}: JUnit ilegible ({e})") from e
+    res = {}
+    for tc in raiz.iter("testcase"):
+        if tc.find("skipped") is not None:
+            continue
+        tid = f"{tc.get('classname', '')}::{tc.get('name', '')}"
+        rojo = tc.find("failure") is not None or tc.find("error") is not None
+        res[tid] = "failure" if (rojo or res.get(tid) == "failure") else "success"
+    return res
+
+
+def clasificar_tests(directorio):
+    """Clasificacion por TEST. `directorio/intento-N/**/*.xml` (N = run_attempt): mismas clases que clasificar_jobs (determinista,
+    intermitente, sin_rerun, sin_clasificar). Un test que no aparece en un intento (otro shard, o job que no corrio) no tiene resultado ahi.
+    Limite conocido: un test que Playwright reintenta DENTRO de un intento (`--retries=1`) y acaba verde no se ve como rojo en el JUnit."""
+    jobs = []
+    if os.path.isdir(directorio):
+        for entrada in sorted(os.listdir(directorio)):
+            m = re.fullmatch(r"intento-(\d+)", entrada)
+            ruta = os.path.join(directorio, entrada)
+            if not m or not os.path.isdir(ruta):
+                continue
+            intento = int(m.group(1))
+            vistos = {}
+            for raiz, _dirs, ficheros in sorted(os.walk(ruta)):
+                for nombre in sorted(ficheros):
+                    if nombre.endswith(".xml"):
+                        for tid, c in _leer_junit(os.path.join(raiz, nombre)).items():
+                            # el mismo test en varios ficheros del intento: un rojo en cualquiera es rojo
+                            vistos[tid] = "failure" if "failure" in (vistos.get(tid), c) else "success"
+            jobs += [{"run_attempt": intento, "name": t, "conclusion": c} for t, c in vistos.items()]
+    res = clasificar_jobs(jobs)
+    return {"veredicto": res["veredicto"], "tests": res["jobs"]}
 
 
 def debe_clasificar(conclusion, run_attempt, jobs_intento1):
@@ -248,10 +297,18 @@ def validar_cuarentena(path, critical_path, hoy, base_path=None):
     return (not errs, errs, vencidas)
 # ==== FIN DEL BLOQUE CANONICO DE CUARENTENA ====
 
+
 def _main(argv):
     if len(argv) >= 2 and argv[0] == "jobs":
         with open(argv[1]) as f:
             print(json.dumps(clasificar_jobs(json.load(f)), ensure_ascii=False, indent=1))
+        return 0
+    if len(argv) >= 2 and argv[0] == "tests":
+        try:
+            print(json.dumps(clasificar_tests(argv[1]), ensure_ascii=False, indent=1))
+        except ValueError as e:
+            print(f"ERROR: {e}", file=sys.stderr)
+            return 1
         return 0
     if len(argv) >= 3 and argv[0] == "decide":
         jobs = []

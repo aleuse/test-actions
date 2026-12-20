@@ -2,7 +2,8 @@
 # baja los jobs de cada intento del mismo sha (gh api, GET) y clasifica determinista / intermitente.
 # Nunca reejecuta, nunca escribe en el repo, nunca es check requerido.
 # INERTE POR DEFECTO: solo corre si la variable de repo CI_RED_CLASSIFIER vale 'on' (la pone el dueño).
-# Activacion y prueba en sandbox: ver docs/ci.md (T-08)
+# Activacion y prueba en sandbox: ver state/devx-17dic/tanda-fase2/T-08-front/README.md
+# Front: ademas del veredicto por JOB, con vars.CI_JUNIT=on (O-01) clasifica por TEST (vitest y Playwright) comparando los JUnit de cada intento.
 name: Clasificador de rojos (T-08)
 
 on:
@@ -64,5 +65,27 @@ jobs:
             echo "## Clasificacion de rojos (run ${RUN_ID}, intentos ${LAST_ATTEMPT})"
             echo '```json'
             cat "$RUNNER_TEMP/rojos/veredicto.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      # Clasificacion por TEST (opcional): solo si O-01 publica JUnit (vars.CI_JUNIT=on) con artefactos `*junit*-a<intento>` (sufijo por intento).
+      # Solo GET (lista y descarga de artefactos); un fallo aqui no tumba el job (continue-on-error) y el veredicto por job ya quedo escrito.
+      - name: Clasificar por test (JUnit de O-01)
+        if: ${{ steps.decide.outputs.run == 'true' && (vars.CI_JUNIT == 'on' || (vars.CI_PROFILE != 'legacy' && vars.CI_JUNIT != 'off')) }}
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          n=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/artifacts" --jq '[.artifacts[] | select(.name | test("junit"))] | length')
+          if [ "$n" = 0 ]; then echo "::notice::sin artefactos JUnit en este run: solo veredicto por job"; exit 0; fi
+          mkdir -p "$RUNNER_TEMP/junit"
+          for a in $(seq 1 "$LAST_ATTEMPT"); do
+            gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern "*junit*-a${a}" --dir "$RUNNER_TEMP/junit/intento-${a}" \
+              || echo "::notice::sin artefactos JUnit del intento ${a}"
+          done
+          python3 ci/red-classifier/clasifica.py tests "$RUNNER_TEMP/junit" > "$RUNNER_TEMP/rojos/tests.json"
+          echo "VEREDICTO-TESTS-ECO(sandbox) $(tr -d '\n ' < "$RUNNER_TEMP/rojos/tests.json")"
+          {
+            echo "## Clasificacion por test (JUnit, run ${RUN_ID}, intentos ${LAST_ATTEMPT})"
+            echo '```json'
+            cat "$RUNNER_TEMP/rojos/tests.json"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
