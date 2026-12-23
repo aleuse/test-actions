@@ -1,0 +1,10 @@
+# Jobs the aggregator expects per class: <job id><TAB><classes>. A row starting with @ is a query for other jobs (not a job in needs).
+# An expected job must end in `success`; a job not expected may be `skipped` (or success) but never failure/cancelled.
+# The `if:` of each job in ci.yml carries the same class list as fromJSON(...); ci-expected.sh parity checks both.
+secrets	R0,R1,R2,R3
+static	R0,R1,R2,R3
+touched	R1
+test	R0,R1,R2,R3
+codex	R2,R3
+e2e	R3
+@shards	R2,R3

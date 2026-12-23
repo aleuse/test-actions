@@ -1,0 +1,11 @@
+# Synthetic class table for the sandbox (first matching rule wins; no match -> R2).
+R3 payments/**
+R3 db/migrate/**
+R3 .github/**
+R2 tests/critical/**
+R1 docs/examples/**
+R0 docs/**
+R0 *.md
+R1 tests/**
+R1 scripts/dev/**
+R2 src/**
