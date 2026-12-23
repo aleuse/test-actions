@@ -1,0 +1,26 @@
+name: tier-awk-probe
+on:
+  pull_request:
+    paths: ['tools/ci/ci-tier*', '.github/workflows/tier-awk-probe.yml']
+permissions:
+  contents: read
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        awk: [mawk, gawk]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Install awk flavour
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq "${{ matrix.awk }}"
+          sudo update-alternatives --set awk "/usr/bin/${{ matrix.awk }}" || true
+          awk -W version 2>&1 | head -1 || awk --version | head -1
+          readlink -f "$(command -v awk)"
+      - name: Run classifier suite
+        run: bash tools/ci/ci-tier.test.sh
