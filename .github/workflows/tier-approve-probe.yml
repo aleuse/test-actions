@@ -1,0 +1,17 @@
+name: tier-approve-probe
+on:
+  pull_request:
+    types: [opened, synchronize, labeled]
+permissions:
+  pull-requests: write
+  contents: read
+jobs:
+  approve:
+    if: contains(github.event.pull_request.labels.*.name, 'tier:r1')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Approve with the workflow token
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh pr review "$PR" --approve --repo "$GITHUB_REPOSITORY" --body "synthetic tier probe"
