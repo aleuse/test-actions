@@ -1,0 +1,1 @@
+sample syn-mixed
