@@ -63,12 +63,117 @@ jobs:
           TREE_SKIP: ${{ vars.TREE_SKIP }}
           TESTED: ${{ steps.tested.outputs.tested }}
         run: bash .github/scripts/ci-plan.sh
+  # Class of the change (R0..R3). Script and table come from the BASE branch; the diff comes from the merge commit (HEAD^1..HEAD).
+  tier:
+    name: tier
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      tier: ${{ steps.tier.outputs.tier }}
+      reason: ${{ steps.tier.outputs.reason }}
+      expect_shards: ${{ steps.shards.outputs.expect }}
+    steps:
+      - name: Merge commit (diff only)
+        uses: actions/checkout@v7
+        with:
+          path: head
+          fetch-depth: 2
+          sparse-checkout: .github
+          persist-credentials: false
+      - name: Base branch (classifier and table)
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          path: base
+          sparse-checkout: .github
+          persist-credentials: false
+      - name: Live labels (a label added after the PR opened is not in the payload)
+        id: live
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: echo "labels=$(gh api "repos/$REPO/issues/$PR/labels" --jq '[.[].name]' 2>/dev/null || echo '[]')" >> "$GITHUB_OUTPUT"
+      - name: Classify
+        id: tier
+        working-directory: head
+        env:
+          BASE_DIR: ${{ github.workspace }}/base
+          EVENT_NAME: ${{ github.event_name }}
+          CI_TIERS: ${{ vars.CI_TIERS }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          LIVE_LABELS: ${{ steps.live.outputs.labels }}
+          CLASSIFIER: ${{ contains(github.event.pull_request.head.ref, 'sim-break-classifier') && format('{0}/base/.github/scripts/sim-broken-tier.sh', github.workspace) || '' }}
+        run: |
+          # push events have no base checkout: fall back to the scripts of the checked-out tree
+          [ -d "$BASE_DIR" ] || BASE_DIR="$GITHUB_WORKSPACE/head"
+          export BASE_DIR
+          bash "$BASE_DIR/.github/scripts/ci-tier-run.sh"
+      - name: Which shards does this class expect
+        id: shards
+        env:
+          TABLE: ${{ github.workspace }}/${{ github.event_name == 'pull_request' && 'base' || 'head' }}/.github/ci-expected.tsv
+          TIER: ${{ steps.tier.outputs.tier }}
+        run: echo "expect=$(bash "${TABLE%/*/*}/.github/scripts/ci-expected.sh" query "$TIER" @shards)" >> "$GITHUB_OUTPUT"
+      - name: Parity between the table and the if lists (warning only)
+        working-directory: head
+        run: bash .github/scripts/ci-expected.sh parity .github/workflows/ci.yml .github/ci-expected.tsv || echo "::warning::ci-expected.tsv and ci.yml disagree"
+
+  # Jobs that exist today in the real CIs, synthetic here. Each `if:` carries its class list; ci-expected.tsv says the same.
+  secrets:
+    name: secrets
+    needs: [plan, tier]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.plan.outputs.run == 'true' && contains(fromJSON('["R0","R1","R2","R3"]'), needs.tier.outputs.tier) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "secret scan (synthetic)"
+  static:
+    name: static
+    needs: [plan, tier]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.plan.outputs.run == 'true' && contains(fromJSON('["R0","R1","R2","R3"]'), needs.tier.outputs.tier) && !contains(github.event.pull_request.head.ref, 'sim-skip-static') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "lint and types (synthetic)"
+  touched:
+    name: touched
+    needs: [plan, tier]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.plan.outputs.run == 'true' && contains(fromJSON('["R1"]'), needs.tier.outputs.tier) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "tests of the touched files only (synthetic)"
+  codex:
+    name: codex
+    needs: [plan, tier]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.plan.outputs.run == 'true' && contains(fromJSON('["R2","R3"]'), needs.tier.outputs.tier) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "automated review (synthetic)"
+  e2e:
+    name: e2e
+    # !failure() && !cancelled() looks at ALL ancestors (also through skipped jobs): if the shards failed this does not run.
+    needs: [plan, tier, test]
+    if: ${{ !failure() && !cancelled() && github.event_name == 'pull_request' && needs.plan.outputs.run == 'true' && contains(fromJSON('["R3"]'), needs.tier.outputs.tier) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "e2e (synthetic)"
   test:
-    needs: plan
+    needs: [plan, tier]
     if: ${{ !cancelled() && github.event_name == 'pull_request' }}
     uses: ./.github/workflows/rspec.yml
     with:
       plan_run: ${{ needs.plan.outputs.run }}
+      tier: ${{ needs.tier.outputs.tier }}
+      expect_shards: ${{ needs.tier.outputs.expect_shards }}
   # D-05 (sandbox): en un push a main la «suite» solo corre si el plan decide run=true (TREE_SKIP=on y arbol ya probado => se omite).
   suite:
     name: suite
@@ -80,7 +185,7 @@ jobs:
       - run: echo "suite completa sobre ${{ github.sha }}" && sleep 5
   ci-gate:
     name: ci-gate
-    needs: [plan, test]
+    needs: [plan, tier, secrets, static, touched, test, codex, e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -115,19 +220,65 @@ jobs:
           CI_GATING: ${{ vars.CI_GATING }}
           DRAFT_RED: ${{ vars.CI_GATING_DRAFT_RED }}
         run: bash .github/scripts/ci-tree-status.sh verdict | tee -a "$GITHUB_OUTPUT"
+      - name: Base branch (expected-jobs table and scripts)
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          path: base
+          sparse-checkout: .github
+          persist-credentials: false
+      - name: Expected jobs for the class
+        id: expected
+        continue-on-error: true
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.plan.outputs.run == 'true' }}
+        env:
+          TIER: ${{ needs.tier.outputs.tier }}
+          TABLE: base/.github/ci-expected.tsv
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: bash base/.github/scripts/ci-expected.sh verdict
       - name: Consume the ci:run label
         if: ${{ !cancelled() && needs.plan.outputs.consume == 'true' }}
         env:
           PR: ${{ github.event.pull_request.number }}
         run: gh api -X DELETE "repos/$REPO/issues/$PR/labels/ci%3Arun" >/dev/null || echo "::warning::ci:run label not consumed"
       - name: Publish the tested tree (D-05)
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.plan.outputs.run == 'true' && steps.verdict.outputs.state == 'success' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.plan.outputs.run == 'true' && steps.verdict.outputs.state == 'success' && steps.expected.outcome != 'failure' }}
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           MERGE_SHA: ${{ github.sha }}
         run: bash .github/scripts/ci-tree-status.sh publish || echo "::warning::tested-tree not published (read-only token?)"
       - name: Fail when the verdict is red
-        if: steps.verdict.outputs.state != 'success'
+        if: ${{ always() && (steps.verdict.outputs.state != 'success' || steps.expected.outcome == 'failure') }}
         env:
           MESSAGE: ${{ steps.verdict.outputs.message }}
-        run: echo "::error::$MESSAGE" && exit 1
+          EXPECTED: ${{ steps.expected.outcome }}
+        run: |
+          echo "::error::$MESSAGE (expected-jobs check: $EXPECTED)"
+          exit 1
+  # Approves R0/R1 only after the aggregator is green, pinned to the exact head; otherwise dismisses earlier bot approvals.
+  auto-approve:
+    name: auto-approve
+    needs: [tier, ci-gate]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Base branch scripts (never the PR head, this job holds a write token)
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Approve or dismiss
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          TIER: ${{ needs.tier.outputs.tier }}
+          GATE_RESULT: ${{ needs.ci-gate.result }}
+        run: bash .github/scripts/auto-approve.sh

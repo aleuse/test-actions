@@ -6,12 +6,18 @@ on:
       plan_run:
         type: string
         required: true
+      tier:
+        type: string
+        required: true
+      expect_shards:
+        type: string
+        required: true
 permissions:
   contents: read
 jobs:
   shard:
     name: shard ${{ matrix.n }}
-    if: inputs.plan_run == 'true'
+    if: ${{ inputs.plan_run == 'true' && contains(fromJSON('["R2","R3"]'), inputs.tier) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     strategy:
@@ -37,4 +43,8 @@ jobs:
         env:
           SHARDS: ${{ needs.shard.result }}
           PLAN_RUN: ${{ inputs.plan_run }}
-        run: test "$SHARDS" = success || { test "$SHARDS" = skipped && test "$PLAN_RUN" = false; }
+          EXPECT: ${{ inputs.expect_shards }}
+        # Red when the shards were expected for the class (table) but did not succeed, including a skipped job.
+        run: |
+          test "$SHARDS" = success && exit 0
+          test "$SHARDS" = skipped && { test "$PLAN_RUN" = false || test "$EXPECT" = false; }
