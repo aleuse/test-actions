@@ -1,0 +1,13 @@
+name: nprobe neg2
+on: workflow_dispatch
+permissions:
+  contents: read
+  statuses: write
+  pull-requests: write
+jobs:
+  c:
+    permissions:
+      contents: read
+      statuses: write
+      pull-requests: write
+    uses: ./.github/workflows/nprobe-neg-mid.yml
