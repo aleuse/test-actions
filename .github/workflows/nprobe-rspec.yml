@@ -1,0 +1,18 @@
+name: nprobe rspec (reusable)
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  shard:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    steps:
+      - env:
+          S: ${{ secrets.PROBE_SECRET }}
+        run: |
+          if [ -n "$S" ]; then echo "PROBE secret level3 shard ${{ matrix.n }}: PRESENT len=${#S}"; else echo "PROBE secret level3 shard ${{ matrix.n }}: EMPTY"; fi
+          echo "PROBE level3 event=${{ github.event_name }} shard=${{ matrix.n }}"

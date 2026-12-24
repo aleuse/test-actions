@@ -1,0 +1,7 @@
+name: nprobe neg mid
+on: workflow_call
+permissions:
+  contents: read
+jobs:
+  l:
+    uses: ./.github/workflows/nprobe-neg-callee.yml

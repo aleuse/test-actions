@@ -1,0 +1,10 @@
+name: nprobe pos
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  c:
+    permissions:
+      contents: read
+      statuses: write
+    uses: ./.github/workflows/nprobe-neg-callee.yml

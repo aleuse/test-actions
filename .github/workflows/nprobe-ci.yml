@@ -1,0 +1,61 @@
+name: nprobe ci (reusable)
+on:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: false
+        default: ""
+permissions:
+  contents: read
+  checks: read
+  pull-requests: write
+  statuses: write
+  id-token: write
+jobs:
+  ctx:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Show inputs
+        env:
+          INPUT_REF: ${{ inputs.ref }}
+          S: ${{ secrets.PROBE_SECRET }}
+        run: |
+          echo "PROBE event=${{ github.event_name }} inputs.ref=[$INPUT_REF] github.sha=${{ github.sha }} github.ref=${{ github.ref }} workflow_sha=${{ github.workflow_sha }}"
+          if [ -n "$S" ]; then echo "PROBE secret level2: PRESENT len=${#S}"; else echo "PROBE secret level2: EMPTY"; fi
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - name: Show checked out tree
+        run: |
+          echo "PROBE checkout HEAD=$(git rev-parse HEAD)"
+          if [ -e MARKER_OTHER ]; then echo "PROBE marker: MARKER_OTHER present (other-branch tree)"; else echo "PROBE marker: absent (default-branch tree)"; fi
+  test:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "never runs outside PRs"
+  rspec:
+    uses: ./.github/workflows/nprobe-rspec.yml
+    secrets: inherit
+  ci-gate:
+    needs: [ctx, test, rspec]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Aggregate with the real script (two tables)
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ]; then T=R1; else T=R3; fi
+          echo "PROBE gate tier=$T event=${{ github.event_name }}"
+          for t in strict lenient; do
+            set +e
+            TIER=$T TABLE=ci/nprobe/table-$t.tsv NEEDS_JSON="$NEEDS_JSON" GITHUB_STEP_SUMMARY=/tmp/sum-$t.md bash .github/scripts/ci-expected.sh verdict
+            rc=$?
+            set -e
+            echo "PROBE gate table=$t rc=$rc"
+            cat /tmp/sum-$t.md
+          done
+          echo "PROBE needs: $(jq -c 'map_values(.result)' <<<"$NEEDS_JSON")"
