@@ -23,6 +23,10 @@ on:
         description: "TEST ONLY: pretend this was the cron that fired"
         type: string
         default: ""
+      sim_seed_events:
+        description: 'TEST ONLY: JSON array of run events that count as prior attempts (e.g. ["workflow_dispatch"]) so a simulated backup can be tested without real schedule runs'
+        type: string
+        default: ""
       sim_no_changes:
         description: "TEST ONLY: decide says run=false (nothing new)"
         type: boolean
@@ -63,6 +67,7 @@ jobs:
           CATCHUP: ${{ inputs.catchup }}
           SIM_CRON: ${{ inputs.simulate_schedule_cron }}
           SIM_NO_CHANGES: ${{ inputs.sim_no_changes }}
+          SIM_SEED_EVENTS: ${{ inputs.sim_seed_events }}
           PRIMARY_CRON: "5,35 * * * *"
         run: |
           set -euo pipefail
@@ -79,6 +84,7 @@ jobs:
             # other runs (not this one): completed success/failure OR still in flight count as "attempted"; cancelled/skipped do not.
             gh run list -R "$REPO" -w nightly-sim.yml --created ">=$since" -L 100 \
               --json databaseId,event,status,conclusion,createdAt > runs.json
+            [ -z "$SIM_SEED_EVENTS" ] || EV=$SIM_SEED_EVENTS   # TEST ONLY
             cat runs.json
             n=$(jq --argjson id "$RUN_ID" --argjson ev "$EV" '[.[] | select(.databaseId != $id and (.event as $e | $ev | index($e)) and (.status != "completed" or .conclusion == "success" or .conclusion == "failure"))] | length' runs.json)
             echo "prior attempts in ${WINDOW_H}h: $n"
