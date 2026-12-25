@@ -1,0 +1,46 @@
+name: catchup-sim
+
+# Stand-in for the catch-up job that in the real repos lives in ci.yml (push to the integration branch).
+# Here it triggers on pushes to nsim-int only. NIGHTLY_FILE is switched between nightly-sim.yml / nightly-sim2.yml while testing.
+on:
+  push:
+    branches: [nsim-int]
+
+permissions: {}
+
+concurrency:
+  group: catchup-sim
+  cancel-in-progress: false
+
+jobs:
+  nightly-catchup:
+    name: nightly catch-up
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          NIGHTLY_FILE: nightly-sim2.yml
+          WINDOW_MIN: "2"  # TEST: shortened (real: 1800 = 30 h)
+        run: |
+          set -euo pipefail
+          recent() {
+            since=$(date -u -d "-${WINDOW_MIN} minutes" +%Y-%m-%dT%H:%M:%SZ)
+            gh run list -R "$REPO" -w "$NIGHTLY_FILE" --created ">=$since" -L 100 --json databaseId,event,createdAt \
+              -q '[.[] | select(.event == "schedule" or .event == "workflow_dispatch")] | length'
+          }
+          n=$(recent)
+          echo "nightly runs (schedule|dispatch) in the last ${WINDOW_MIN} min: $n"
+          if [ "$n" -gt 0 ]; then echo "catch-up: not needed" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          gh workflow run "$NIGHTLY_FILE" -R "$REPO" --ref "$DEFAULT_BRANCH" -f catchup=true
+          echo "catch-up: dispatched $NIGHTLY_FILE on $DEFAULT_BRANCH" | tee -a "$GITHUB_STEP_SUMMARY"
+          # Hold the concurrency slot until the dispatched run is visible, so a queued second catch-up job sees it.
+          for _ in $(seq 1 20); do
+            [ "$(recent)" -gt 0 ] && { echo "dispatched run is visible"; exit 0; }
+            sleep 3
+          done
+          echo "::warning::dispatched run not visible after 60 s"
