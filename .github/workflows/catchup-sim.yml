@@ -25,16 +25,16 @@ jobs:
           REPO: ${{ github.repository }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           NIGHTLY_FILE: nightly-sim2.yml
-          WINDOW_H: "30"
+          WINDOW_MIN: "1800"  # 30 h (TEST: temporarily shortened)
         run: |
           set -euo pipefail
           recent() {
-            since=$(date -u -d "-${WINDOW_H} hours" +%Y-%m-%dT%H:%M:%SZ)
+            since=$(date -u -d "-${WINDOW_MIN} minutes" +%Y-%m-%dT%H:%M:%SZ)
             gh run list -R "$REPO" -w "$NIGHTLY_FILE" --created ">=$since" -L 100 --json databaseId,event,createdAt \
               -q '[.[] | select(.event == "schedule" or .event == "workflow_dispatch")] | length'
           }
           n=$(recent)
-          echo "nightly runs (schedule|dispatch) in the last ${WINDOW_H}h: $n"
+          echo "nightly runs (schedule|dispatch) in the last ${WINDOW_MIN} min: $n"
           if [ "$n" -gt 0 ]; then echo "catch-up: not needed" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
           gh workflow run "$NIGHTLY_FILE" -R "$REPO" --ref "$DEFAULT_BRANCH" -f catchup=true
           echo "catch-up: dispatched $NIGHTLY_FILE on $DEFAULT_BRANCH" | tee -a "$GITHUB_STEP_SUMMARY"
