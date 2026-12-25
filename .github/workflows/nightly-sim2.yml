@@ -1,0 +1,116 @@
+name: nightly-sim2
+
+# Copy of nightly-sim WITHOUT schedule: lets the catch-up tests start from 'no runs in the last 30 h'.
+
+# Synthetic nightly (sandbox only). Same shape as a real nightly: schedule (primary + backups) + workflow_dispatch(force),
+# decide -> ci -> ran, concurrency queue without cancelling.
+# TEMPORARY test crons (real ones would be e.g. "17 7 * * *", "17 10 * * *", "17 13 * * *").
+run-name: nightly-sim2 ${{ github.event_name }} ${{ github.event.schedule }} ${{ inputs.simulate_schedule_cron }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Run even if nothing changed / already attempted"
+        type: boolean
+        default: false
+      catchup:
+        description: "Launched by the push catch-up job (applies the already-attempted guard)"
+        type: boolean
+        default: false
+      simulate_schedule_cron:
+        description: "TEST ONLY: pretend this was the cron that fired"
+        type: string
+        default: ""
+      sim_no_changes:
+        description: "TEST ONLY: decide says run=false (nothing new)"
+        type: boolean
+        default: false
+      sim_break_ci:
+        description: "TEST ONLY: ci gets skipped although decide said run=true"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-sim2
+  cancel-in-progress: false
+
+jobs:
+  decide:
+    name: decide
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+      reason: ${{ steps.decide.outputs.reason }}
+    steps:
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          EVENT: ${{ github.event_name }}
+          CRON: ${{ github.event.schedule }}
+          FORCE: ${{ inputs.force }}
+          CATCHUP: ${{ inputs.catchup }}
+          SIM_CRON: ${{ inputs.simulate_schedule_cron }}
+          SIM_NO_CHANGES: ${{ inputs.sim_no_changes }}
+          PRIMARY_CRON: "5,35 * * * *"
+        run: |
+          set -euo pipefail
+          out() { echo "run=$1" >> "$GITHUB_OUTPUT"; echo "reason=$2" >> "$GITHUB_OUTPUT"; echo "decide: run=$1 reason=$2" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          # TEST ONLY: a dispatch can pretend to be a schedule firing of a given cron.
+          if [ "$EVENT" = workflow_dispatch ] && [ -n "$SIM_CRON" ]; then EVENT=schedule; CRON=$SIM_CRON; fi
+          if [ "$FORCE" = true ]; then out true forced; exit 0; fi
+          GUARD=0
+          if [ "$EVENT" = schedule ] && [ "$CRON" != "$PRIMARY_CRON" ]; then WINDOW_H=20; GUARD=1; EV='["schedule"]'
+          elif [ "$EVENT" = workflow_dispatch ] && [ "$CATCHUP" = true ]; then WINDOW_H=30; GUARD=1; EV='["schedule","workflow_dispatch"]'
+          fi
+          if [ "$GUARD" = 1 ]; then
+            since=$(date -u -d "-${WINDOW_H} hours" +%Y-%m-%dT%H:%M:%SZ)
+            # other runs (not this one): completed success/failure OR still in flight count as "attempted"; cancelled/skipped do not.
+            gh run list -R "$REPO" -w nightly-sim2.yml --created ">=$since" -L 100 \
+              --json databaseId,event,status,conclusion,createdAt > runs.json
+            cat runs.json
+            n=$(jq --argjson id "$RUN_ID" --argjson ev "$EV" '[.[] | select(.databaseId != $id and (.event as $e | $ev | index($e)) and (.status != "completed" or .conclusion == "success" or .conclusion == "failure"))] | length' runs.json)
+            echo "prior attempts in ${WINDOW_H}h: $n"
+            if [ "$n" -gt 0 ]; then out false already-attempted; exit 0; fi
+          fi
+          if [ "$SIM_NO_CHANGES" = true ]; then out false no-new-commits; exit 0; fi
+          out true ok
+
+  ci:
+    name: ci (synthetic)
+    needs: decide
+    if: needs.decide.outputs.run == 'true' && inputs.sim_break_ci != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: sleep 15; echo "synthetic suite passed"
+
+  ran:
+    name: ran (anti green-that-tested-nothing)
+    needs: [decide, ci]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - env:
+          DECIDE: ${{ needs.decide.result }}
+          RUN: ${{ needs.decide.outputs.run }}
+          REASON: ${{ needs.decide.outputs.reason }}
+          CI: ${{ needs.ci.result }}
+        run: |
+          echo "decide=$DECIDE run=$RUN reason=$REASON ci=$CI"
+          if [ "$DECIDE" = skipped ]; then echo "::error::decide skipped (not-default-branch or its if is false): nothing was tested"; exit 1; fi
+          if [ "$DECIDE" != success ]; then echo "::error::decide $DECIDE"; exit 1; fi
+          if [ "$RUN" = false ]; then echo "intentional skip: $REASON"; exit 0; fi
+          if [ "$RUN" != true ]; then echo "::error::decide gave no verdict"; exit 1; fi
+          if [ "$CI" != success ]; then echo "::error::ci was $CI although decide said run=true"; exit 1; fi
