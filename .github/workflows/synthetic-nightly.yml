@@ -1,0 +1,19 @@
+# Sandbox only. Stands in for a scheduled product workflow that goes red: it fails on purpose and deterministically
+# (synthetic/check.sh) until synthetic/value.txt holds the expected value. Manual dispatch only: no cron in the sandbox.
+name: Synthetic nightly
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  nightly:
+    name: nightly
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Synthetic test (fails on purpose until fixed)
+        run: bash synthetic/check.sh
