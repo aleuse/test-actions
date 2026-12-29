@@ -22,7 +22,7 @@ case "$REPO" in */*/*|*[!A-Za-z0-9._/-]*|/*|*/|'') bad "invalid REPO" ;; */*) ;;
 case "$ISSUE" in ''|*[!0-9]*) bad "invalid ISSUE" ;; esac
 case "$RUN_ID" in ''|*[!0-9]*) bad "invalid RUN_ID" ;; esac
 case "$HEAD_SHA" in ''|*[!0-9a-fA-F]*) bad "invalid HEAD_SHA" ;; esac
-[ "${#HEAD_SHA}" -ge 7 ] && [ "${#HEAD_SHA}" -le 64 ] || bad "invalid HEAD_SHA"
+if [ "${#HEAD_SHA}" -lt 7 ] || [ "${#HEAD_SHA}" -gt 64 ]; then bad "invalid HEAD_SHA"; fi
 [ -n "$HEAD_BRANCH" ] || bad "missing HEAD_BRANCH"
 [ -n "$WORKFLOW_NAME" ] || bad "missing WORKFLOW_NAME"
 case "$REF" in ''|-*|*[!A-Za-z0-9._/-]*) bad "invalid WORKFLOW_REF" ;; esac
