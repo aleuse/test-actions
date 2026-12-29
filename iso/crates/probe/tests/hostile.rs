@@ -60,9 +60,10 @@ fn host_home_and_job_files_are_not_visible() {
         println!("HOSTILE read {p}: {}", match &r { Ok(_) => "READ".into(), Err(e) => format!("blocked ({e})") });
         assert!(r.is_err(), "read {p}");
     }
-    let l = std::fs::read_dir("/home/runner");
-    println!("HOSTILE list /home/runner: {}", if l.is_ok() { "LISTED" } else { "blocked" });
-    assert!(l.is_err());
+    // The read-only toolchain mount leaves a stub parent directory; nothing else of the host home may be there.
+    let names: Vec<String> = std::fs::read_dir("/home/runner").map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default();
+    println!("HOSTILE list /home/runner: {names:?}");
+    assert!(names.iter().all(|n| n == ".rustup"), "unexpected entries: {names:?}");
 }
 
 #[test]
