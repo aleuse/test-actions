@@ -63,7 +63,7 @@ jobs:
         working-directory: iso
         run: |
           set +e
-          CARGO_HOME="$RUNNER_TEMP/ci-fixer/cargo-home" cargo test --locked --offline -p iso-probe --test hostile proc_environ own_environment 2>&1 | tee "$RUNNER_TEMP/native.out"
+          CARGO_HOME="$RUNNER_TEMP/ci-fixer/cargo-home" cargo test --locked --offline -p iso-probe --test hostile -- proc_environ own_environment 2>&1 | tee "$RUNNER_TEMP/native.out"
           rc=${PIPESTATUS[0]}
           echo "NATIVE_RC=$rc"
           [ "$rc" != 0 ] && grep -q "canary found" "$RUNNER_TEMP/native.out"

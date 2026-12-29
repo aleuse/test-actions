@@ -41,7 +41,7 @@ cmd=("$SYSROOT/bin/cargo" test --locked --offline -p "$pkg")
 [ -z "$filter" ] || cmd+=("$filter")
 NAME="ci-fixer-test-$$-$(date +%s)"
 run=("$DOCKER" run --rm --name "$NAME" --network none --cap-drop ALL --security-opt no-new-privileges
-  --pids-limit 1024 --memory 8g --memory-swap 8g --cpus 4 --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp:rw,exec,size=1g
+  --pids-limit 1024 --memory 8g --memory-swap 8g --cpus 4 --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp:rw,exec,size=1g,mode=1777
   --env-file /dev/null -e PATH="$SYSROOT/bin:/usr/bin:/bin" -e HOME=/tmp/home -e CARGO_HOME=/cargo-home -e CARGO_TARGET_DIR=/target
   -e CARGO_INCREMENTAL=0 -e CARGO_NET_OFFLINE=true -e RUST_BACKTRACE=1 -e RUST_TEST_NOCAPTURE=1 -w /work
   -v "$WS:/work:rw" -v "$D/cargo-home:/cargo-home:ro" -v "$D/target:/target:rw" -v "$SYSROOT:$SYSROOT:ro"
