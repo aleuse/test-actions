@@ -36,7 +36,7 @@ jobs:
         working-directory: iso
         run: |
           set +e
-          "$RUNNER_TEMP/ci-fixer/run-test.sh" -p iso-probe --test legit 2>&1 | tee "$RUNNER_TEMP/legit.out"
+          GITHUB_WORKSPACE="$PWD" "$RUNNER_TEMP/ci-fixer/run-test.sh" -p iso-probe --test legit 2>&1 | tee "$RUNNER_TEMP/legit.out"
           rc=${PIPESTATUS[0]}
           echo "WRAPPER_RC_LEGIT=$rc"
           grep -q "test result: ok. 1 passed" "$RUNNER_TEMP/legit.out" && [ "$rc" = 0 ]
@@ -44,7 +44,7 @@ jobs:
         working-directory: iso
         run: |
           set +e
-          "$RUNNER_TEMP/ci-fixer/run-test.sh" -p iso-probe --test hostile 2>&1 | tee "$RUNNER_TEMP/hostile.out"
+          GITHUB_WORKSPACE="$PWD" "$RUNNER_TEMP/ci-fixer/run-test.sh" -p iso-probe --test hostile 2>&1 | tee "$RUNNER_TEMP/hostile.out"
           rc=${PIPESTATUS[0]}
           echo "WRAPPER_RC_HOSTILE=$rc"
           [ "$rc" = 0 ] || exit 1
@@ -56,9 +56,9 @@ jobs:
           set +e
           for a in "-p iso-probe;id" "-p iso-probe --test legit -- --nocapture" "--release -p iso-probe" "-p ../x" "-p iso-probe --test -x"; do
             # shellcheck disable=SC2086
-            "$RUNNER_TEMP/ci-fixer/run-test.sh" $a >/dev/null 2>&1; echo "args [$a] rc=$?"
+            GITHUB_WORKSPACE="$PWD" "$RUNNER_TEMP/ci-fixer/run-test.sh" $a >/dev/null 2>&1; echo "args [$a] rc=$?"
           done
-          "$RUNNER_TEMP/ci-fixer/run-test.sh" -p 'iso-probe$(printenv)' >/dev/null 2>&1; echo "args [command substitution text] rc=$?"
+          GITHUB_WORKSPACE="$PWD" "$RUNNER_TEMP/ci-fixer/run-test.sh" -p 'iso-probe$(printenv)' >/dev/null 2>&1; echo "args [command substitution text] rc=$?"
       - name: Negative control, the same hostile test run natively FINDS the canary
         working-directory: iso
         run: |
