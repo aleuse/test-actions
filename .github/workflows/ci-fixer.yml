@@ -1,0 +1,172 @@
+# Automated CI fixer (sandbox version: the agent step is SYNTHETIC). Dispatched by ci-fixer-trigger.yml, never by a PR or an issue.
+#
+# Two jobs, so the agent never holds a write token:
+#   fix     (contents: read, actions: read) checks out the failed commit, reads a bounded failed log, runs the "agent" and uploads
+#           the result as a patch. It cannot push, open PRs or touch issues.
+#   publish (the only job with write access) applies the patch on a clean checkout, runs the path guard on the real diff, pushes
+#           claude/ci-fix-<issue> and opens a DRAFT PR through ci-fixer-open-pr.sh. Scripts come from the default branch
+#           (the commit this workflow was dispatched on), never from the failed commit.
+# Controls: permissions {} at workflow level, concurrency 1 without cancel, max 2 attempts (set by the dispatcher), no merge,
+# no deploy, no `workflows` permission, every action pinned by SHA.
+#
+# Token note: with GITHUB_TOKEN (sandbox fallback) a PR opened by this workflow does NOT trigger other workflows (GitHub rule), so
+# its CI does not start by itself. The product uses a GitHub App (vars.FIXER_APP_ID + secrets.FIXER_APP_PRIVATE_KEY) so the PR's CI
+# runs; with the App the write permissions below can be reduced to `contents: read` on the publish job.
+name: CI fixer
+on:
+  workflow_dispatch:
+    inputs:
+      failed_run_id:
+        description: Id of the red run to fix
+        required: true
+        type: string
+      failed_sha:
+        description: Commit the red run tested
+        required: true
+        type: string
+      issue_number:
+        description: Alert issue number
+        required: true
+        type: string
+      synthetic_touch_forbidden:
+        description: Sandbox only. The synthetic agent also touches a forbidden path (the path guard must stop it)
+        required: false
+        default: false
+        type: boolean
+permissions: {}
+concurrency:
+  group: ci-fixer
+  cancel-in-progress: false
+jobs:
+  fix:
+    name: Run the agent
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      changed: ${{ steps.collect.outputs.changed }}
+    steps:
+      - name: Validate inputs
+        env:
+          FAILED_RUN_ID: ${{ inputs.failed_run_id }}
+          FAILED_SHA: ${{ inputs.failed_sha }}
+          ISSUE: ${{ inputs.issue_number }}
+        run: |
+          case "$FAILED_RUN_ID" in ''|*[!0-9]*) echo "::error::invalid failed_run_id"; exit 1 ;; esac
+          case "$ISSUE" in ''|*[!0-9]*) echo "::error::invalid issue_number"; exit 1 ;; esac
+          case "$FAILED_SHA" in ''|*[!0-9a-fA-F]*) echo "::error::invalid failed_sha"; exit 1 ;; esac
+      - name: Checkout the failed commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.failed_sha }}
+          persist-credentials: false
+      - name: Bounded failed log (written outside the workspace)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          FAILED_RUN_ID: ${{ inputs.failed_run_id }}
+        run: gh run view "$FAILED_RUN_ID" --repo "$REPO" --log-failed | tail -c 60000 > "$RUNNER_TEMP/failed.log"
+      # PRODUCT: replace with the Claude step. It gets the failed log ($RUNNER_TEMP/failed.log) and the checkout, may only edit
+      # files in the working tree, and gets NO write token (this job is read-only by design).
+      - name: Synthetic agent (stands in for the Claude step)
+        env:
+          TOUCH_FORBIDDEN: ${{ inputs.synthetic_touch_forbidden }}
+        run: |
+          # Read the expectation from the log like an agent would, then apply the known fix.
+          expected=$(grep -oE 'expected [0-9]+' "$RUNNER_TEMP/failed.log" | head -1 | grep -oE '[0-9]+' || true)
+          [ -n "$expected" ] || { echo "::error::synthetic agent could not find the expected value in the failed log"; exit 1; }
+          echo "$expected" > synthetic/value.txt
+          if [ "$TOUCH_FORBIDDEN" = "true" ]; then mkdir -p .github && echo "# touched by the synthetic agent" > .github/x; fi
+      - name: Collect the result as a patch
+        id: collect
+        run: |
+          git add -A
+          if git diff --cached --quiet; then echo "changed=false" >> "$GITHUB_OUTPUT"; echo "The agent produced no changes."; exit 0; fi
+          git diff --cached --binary --no-renames > "$RUNNER_TEMP/fix.patch"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          git diff --cached --name-only --no-renames
+      - name: Upload the patch
+        if: steps.collect.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fix-patch
+          path: ${{ runner.temp }}/fix.patch
+          retention-days: 3
+          if-no-files-found: error
+
+  publish:
+    name: Guard, push and open the draft PR
+    needs: fix
+    if: needs.fix.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # Write access lives only here. With GITHUB_TOKEN (sandbox) these three are needed; with the App, only contents: read.
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    env:
+      REPO: ${{ github.repository }}
+      ISSUE: ${{ inputs.issue_number }}
+      FAILED_SHA: ${{ inputs.failed_sha }}
+    steps:
+      - name: Validate inputs
+        run: |
+          case "$ISSUE" in ''|*[!0-9]*) echo "::error::invalid issue_number"; exit 1 ;; esac
+          case "$FAILED_SHA" in ''|*[!0-9a-fA-F]*) echo "::error::invalid failed_sha"; exit 1 ;; esac
+      - name: Fixer token (GitHub App when configured)
+        id: app
+        if: vars.FIXER_APP_ID != ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ vars.FIXER_APP_ID }}
+          private-key: ${{ secrets.FIXER_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+      - name: Checkout trusted scripts (default branch)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: trusted
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Checkout the failed commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.failed_sha }}
+          path: work
+          persist-credentials: false
+      - name: Download the patch
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: fix-patch
+          path: ${{ runner.temp }}/patch
+      - name: Apply the patch and run the path guard
+        working-directory: work
+        run: |
+          git apply --index "$RUNNER_TEMP/patch/fix.patch"
+          git diff --cached --name-only --no-renames | tee "$RUNNER_TEMP/changed.txt"
+          [ -s "$RUNNER_TEMP/changed.txt" ] || { echo "::error::empty diff"; exit 1; }
+          bash ../trusted/.github/scripts/ci-fixer-path-guard.sh < "$RUNNER_TEMP/changed.txt"
+      - name: Commit and push claude/ci-fix-<issue>
+        id: push
+        working-directory: work
+        env:
+          PUSH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+        run: |
+          branch="claude/ci-fix-$ISSUE"
+          echo "::add-mask::$PUSH_TOKEN"
+          auth=$(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c user.name="ci-fixer" -c user.email="ci-fixer@users.noreply.github.com" commit -q -m "ci-fixer: automated fix for #$ISSUE" -m "Generated by an automated fixer; human review required."
+          # the branch is owned by the fixer (claude/ prefix): a retry after a closed PR may replace it
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push --force origin "HEAD:refs/heads/$branch"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+      - name: Open the draft PR
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          BRANCH: ${{ steps.push.outputs.branch }}
+          BASE: ${{ github.event.repository.default_branch }}
+        run: bash trusted/.github/scripts/ci-fixer-open-pr.sh
